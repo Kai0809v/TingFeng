@@ -19,7 +19,6 @@ import androidx.viewpager2.widget.ViewPager2;
 import androidx.fragment.app.Fragment;
 
 import com.dreamct.tingfeng.databinding.ActivityMainBinding;
-import com.dreamct.tingfeng.ui.home.CardStyleEngine;
 import com.dreamct.tingfeng.ui.home.HomeFragment;
 import com.dreamct.tingfeng.ui.navigation.FloatingDockInstaller;
 import com.dreamct.tingfeng.ui.navigation.MainPagerAdapter;
@@ -55,7 +54,9 @@ public class MainActivity extends AppCompatActivity {
     public void refreshHomeCards() {
         for (Fragment f : getSupportFragmentManager().getFragments()) {
             if (f instanceof HomeFragment && f.getView() != null) {
-                CardStyleEngine.refreshAttachedCards(f.getView());
+                // 走 HomeFragment 的统一刷新入口：除重应用已附加卡片外，
+                // 还会让回收缓存里的卡片失效重绑（否则部分卡片保留旧样式）
+                ((HomeFragment) f).refreshCardStyles();
             }
         }
     }

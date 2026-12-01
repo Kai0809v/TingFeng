@@ -1,8 +1,11 @@
 package com.dreamct.tingfeng.ui.home
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.util.TypedValue
 import android.view.View
 import androidx.appcompat.R as AppCompatR
@@ -15,9 +18,10 @@ import com.dreamct.tingfeng.service.TingConfig
  * 把设置页"卡片样式"中保存的配置（[TingConfig]）应用到每个通知卡片。
  *
  * 样式类型（与设置页单选项一一对应）：
- *  - [TYPE_DYNAMIC]  动态颜色：跟随系统主题取 colorPrimary 同色系渐变；
+ *  - [TYPE_DYNAMIC]  动态颜色：跟随系统主题的三段色相柔和渐变 + 左上高光；
  *  - [TYPE_GRADIENT] 渐变配色：[GRADIENT_PRESETS] 中的预设（设置页以扇形色卡展示）；
  *  - [TYPE_BLUR]     纯色半透明：可调半透明雾白叠层（雾度由设置页滑块控制）；
+ *  - [TYPE_GLASS]    毛玻璃：半透明冷白玻璃板 + 高光斜带 + 白色亮边；
  *  - [TYPE_CUSTOM]   用户自定义图片（上传指定规格图片）——占位，功能后续开发，
  *                    当前回退为动态颜色。
  *
@@ -32,7 +36,11 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
     const val TYPE_DYNAMIC = "dynamic"
     const val TYPE_GRADIENT = "gradient"
     const val TYPE_BLUR = "blur"
+    const val TYPE_GLASS = "glass"
     const val TYPE_CUSTOM = "custom"
+
+    /** 平均亮度低于该值（≈132/255）判为深底 → 使用浅色文字 */
+    private const val LIGHT_TEXT_LUMINANCE = 132_000
 
     /** 渐变配色预设：[id] 持久化到 TingConfig，[name] 展示在设置页色卡下方 */
     data class GradientPreset(val id: String, val name: String, val colors: List<Int>)
@@ -55,10 +63,20 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
         applyStyle(card)
     }
 
+    /**
+     * 数据绑定时重新应用样式：RecyclerView 回收缓存中的卡片在样式切换时
+     * 不在视图树上（refreshAttachedCards 遍历不到），之后从缓存复用时
+     * 不一定重新走 onCreate，绑定阶段兜底保证样式始终是当前配置。
+     */
+    override fun onCardBound(card: NotificationCardView, log: com.dreamct.tingfeng.data.NotificationLog) {
+        applyStyle(card)
+    }
+
     /** 按当前持久化配置应用卡片样式 */
     fun applyStyle(card: NotificationCardView) {
         when (TingConfig.cardStyleType(card.context)) {
             TYPE_BLUR -> applyBlur(card)
+            TYPE_GLASS -> applyGlass(card)
             TYPE_GRADIENT ->
                 applyGradientColors(card, findPreset(TingConfig.cardGradientId(card.context)).colors)
             // TODO(TYPE_CUSTOM): 用户自定义图片背景（上传指定规格图片），功能后续开发
@@ -66,10 +84,61 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
         }
     }
 
-    /** 动态颜色：跟随系统主题 colorPrimary 的同色系渐变 */
+    /**
+     * 动态颜色：跟随系统主题的三段色相柔和渐变。
+     * 取 colorPrimary / colorSecondary / colorTertiary 与 colorSurface 大面积
+     * 混合形成极淡的色相流动而非整卡单色；再叠一层左上高光斜带，模拟受光面
+     * 的明暗层次。亮/暗模式用不同的混合比——亮色更淡（避免中灰发闷），暗色
+     * 稍浓（保持卡片与深色页底的对比）。文字颜色按渐变平均亮度选择。
+     */
     private fun applyDynamic(card: NotificationCardView) {
-        val primary = themeColor(card.context, AppCompatR.attr.colorPrimary, 0xFF415F91.toInt())
-        applyGradientColors(card, listOf(primary, blend(primary, Color.WHITE, 0.35f)))
+        val ctx = card.context
+        val surface = themeColor(ctx, MaterialR.attr.colorSurface, 0xFFFFFFFF.toInt())
+        val primary = themeColor(ctx, AppCompatR.attr.colorPrimary, 0xFF415F91.toInt())
+        val secondary = themeColor(ctx, MaterialR.attr.colorSecondary, primary)
+        val tertiary = themeColor(ctx, MaterialR.attr.colorTertiary, secondary)
+        val dark = isNightMode(ctx)
+        val colors = intArrayOf(
+            blend(primary, surface, if (dark) 0.70f else 0.86f),
+            blend(secondary, surface, if (dark) 0.50f else 0.70f),
+            blend(tertiary, surface, if (dark) 0.68f else 0.84f)
+        )
+        val light = averageLuminance(colors) < LIGHT_TEXT_LUMINANCE
+        card.setCardBackgroundColor(Color.TRANSPARENT)
+        applyLayeredFill(
+            card, colors,
+            sheenAlpha = if (light) 0x1E else 0x55, // 深底用弱高光，避免雾面发灰
+            edgeAlpha = 0
+        )
+        setTextColors(card, light = light)
+    }
+
+    /**
+     * 毛玻璃：磨砂面板 + 左上高光斜带 + 1dp 亮边。
+     * 不做实时模糊（RenderEffect 方案在转场中卡顿、软件画布崩溃，已废弃）。
+     * 堆叠卡片背后还有别的卡片，面板一旦透明，下层卡片的标题/正文就会透上来
+     * 干扰阅读（实测半透明时非常明显），因此面板改为不透明磨砂——玻璃质感
+     * 由冷色渐变、受光高光与白色亮边承担，而不是靠透出背景。
+     */
+    private fun applyGlass(card: NotificationCardView) {
+        val dark = isNightMode(card.context)
+        // 不透明磨砂：亮色冷白、暗色深灰，上亮下暗形成轻微厚度感
+        val colors = if (dark) intArrayOf(
+            0xFF262A2F.toInt(),
+            0xFF21252A.toInt(),
+            0xFF1B1F24.toInt()
+        ) else intArrayOf(
+            0xFFFFFFFF.toInt(),
+            0xFFF7FAFD.toInt(),
+            0xFFEDF3F8.toInt()
+        )
+        card.setCardBackgroundColor(Color.TRANSPARENT)
+        applyLayeredFill(
+            card, colors,
+            sheenAlpha = if (dark) 0x1C else 0x48, // 受光面高光（玻璃质感的关键）
+            edgeAlpha = if (dark) 0x38 else 0x8C  // 白色亮边勾勒玻璃边缘
+        )
+        setTextColors(card, light = dark)
     }
 
     /** 渐变背景（渐变色整体与 colorSurface 混 32% 淡化：顶栏已淡化为极浅
@@ -129,6 +198,49 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
         }
         return drawable
     }
+
+    /**
+     * 多层柔和背景：三段渐变底色 +（可选）左上高光斜带 +（可选）白色亮边。
+     * 全部是普通 Drawable 图层（不含 RenderNode），软件画布截图场景安全。
+     * [sheenAlpha] / [edgeAlpha] 传 0 表示不叠加该层。
+     */
+    private fun applyLayeredFill(
+        card: NotificationCardView,
+        colors: IntArray,
+        sheenAlpha: Int,
+        edgeAlpha: Int
+    ) {
+        val radius = card.dp(HFConfig.cardCornerRadiusDp)
+        val layers = ArrayList<Drawable>(3)
+        layers += GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+            cornerRadius = radius
+        }
+        if (sheenAlpha > 0) {
+            // 左上受光 → 右下渐隐：模拟玻璃/釉面的一束反射光
+            layers += GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(setAlpha(0xFFFFFF, sheenAlpha), setAlpha(0xFFFFFF, 0))
+            ).apply { cornerRadius = radius }
+        }
+        if (edgeAlpha > 0) {
+            layers += GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = radius
+                setStroke(card.dp(1f).toInt().coerceAtLeast(1), setAlpha(0xFFFFFF, edgeAlpha))
+            }
+        }
+        card.styleContainer.background =
+            if (layers.size == 1) layers[0] else LayerDrawable(layers.toTypedArray())
+    }
+
+    /** 当前是否暗色模式（玻璃、文字配色等的明暗判据） */
+    private fun isNightMode(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    /** 颜色数组的平均感知亮度（0~255×1000，仅用于明暗判定） */
+    private fun averageLuminance(colors: IntArray): Int =
+        if (colors.isEmpty()) 0 else colors.sumOf { luminance(it) } / colors.size
 
     /** 按背景明暗调整卡片文字颜色（浅色文字可选投影） */
     private fun setTextColors(card: NotificationCardView, light: Boolean, shadow: Boolean = false) {

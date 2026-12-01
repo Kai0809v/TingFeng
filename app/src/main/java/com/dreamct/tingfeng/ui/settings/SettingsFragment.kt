@@ -400,6 +400,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         binding.rbCardStyleDynamic.isChecked = type == CardStyleEngine.TYPE_DYNAMIC
         binding.rbCardStyleGradient.isChecked = type == CardStyleEngine.TYPE_GRADIENT
         binding.rbCardStyleBlur.isChecked = type == CardStyleEngine.TYPE_BLUR
+        binding.rbCardStyleGlass.isChecked = type == CardStyleEngine.TYPE_GLASS
         binding.rbCardStyleCustom.isChecked = type == CardStyleEngine.TYPE_CUSTOM
         // 自定义图片样式尚未开发，选项禁用
         binding.rbCardStyleCustom.isEnabled = false
@@ -429,6 +430,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             val newType = when (checkedId) {
                 R.id.rb_card_style_gradient -> CardStyleEngine.TYPE_GRADIENT
                 R.id.rb_card_style_blur -> CardStyleEngine.TYPE_BLUR
+                R.id.rb_card_style_glass -> CardStyleEngine.TYPE_GLASS
                 R.id.rb_card_style_custom -> CardStyleEngine.TYPE_CUSTOM
                 else -> CardStyleEngine.TYPE_DYNAMIC
             }
@@ -573,6 +575,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                 "渐变 · ${CardStyleEngine.findPreset(TingConfig.cardGradientId(requireContext())).name}"
             CardStyleEngine.TYPE_BLUR ->
                 "纯色半透明 · 雾度${(TingConfig.cardBlurFrost(requireContext()) * 100).toInt()}%"
+            CardStyleEngine.TYPE_GLASS -> "毛玻璃"
             CardStyleEngine.TYPE_CUSTOM -> "自定义"
             else -> "动态颜色"
         }

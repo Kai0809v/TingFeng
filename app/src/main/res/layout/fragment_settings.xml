@@ -429,6 +429,12 @@
                         </LinearLayout>
 
                         <RadioButton
+                            android:id="@+id/rb_card_style_glass"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="毛玻璃（半透明高光质感）" />
+
+                        <RadioButton
                             android:id="@+id/rb_card_style_custom"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

@@ -1,5 +1,11 @@
+<!--
+  主题覆盖样式：parent 留空——overlay 只负责叠加配色 attr（含
+  android:windowBackground），其余主题语义（textColorPrimary 等）继承基础
+  DayNight 主题，保证暗色模式下未覆盖的框架颜色 attr 取到暗色值。
+  此前 parent 写死 Light.NoActionBar，暗色模式下 RadioButton 等未覆盖
+  框架 attr 的文字仍取 Light 语义的深色，出现黑字黑底（白灰主题最明显）。-->
 <resources>
-    <style name="ThemeOverlay.AppTheme.MediumContrast" parent="Theme.Material3.Light.NoActionBar">
+    <style name="ThemeOverlay.AppTheme.MediumContrast" parent="">
         <item name="colorPrimary">@color/md_theme_primary_mediumContrast</item>
         <item name="colorOnPrimary">@color/md_theme_onPrimary_mediumContrast</item>
         <item name="colorPrimaryContainer">@color/md_theme_primaryContainer_mediumContrast</item>
@@ -47,7 +53,7 @@
         <item name="colorSurfaceContainerHigh">@color/md_theme_surfaceContainerHigh_mediumContrast</item>
         <item name="colorSurfaceContainerHighest">@color/md_theme_surfaceContainerHighest_mediumContrast</item>
     </style>
-    <style name="ThemeOverlay.AppTheme.HighContrast" parent="Theme.Material3.Light.NoActionBar">
+    <style name="ThemeOverlay.AppTheme.HighContrast" parent="">
         <item name="colorPrimary">@color/md_theme_primary_highContrast</item>
         <item name="colorOnPrimary">@color/md_theme_onPrimary_highContrast</item>
         <item name="colorPrimaryContainer">@color/md_theme_primaryContainer_highContrast</item>
@@ -97,7 +103,7 @@
     </style>
 
     <!-- 暖色日落：全量覆盖基础主题的配色 attr，亮暗模式由 @color 资源限定符自动切换 -->
-    <style name="ThemeOverlay.AppTheme.WarmSunset" parent="Theme.Material3.Light.NoActionBar">
+    <style name="ThemeOverlay.AppTheme.WarmSunset" parent="">
         <item name="colorPrimary">@color/ws_primary</item>
         <item name="colorOnPrimary">@color/ws_onPrimary</item>
         <item name="colorPrimaryContainer">@color/ws_primaryContainer</item>
@@ -148,7 +154,7 @@
     </style>
 
     <!-- 清新薄荷：全量覆盖基础主题的配色 attr，亮暗模式由 @color 资源限定符自动切换 -->
-    <style name="ThemeOverlay.AppTheme.FreshMint" parent="Theme.Material3.Light.NoActionBar">
+    <style name="ThemeOverlay.AppTheme.FreshMint" parent="">
         <item name="colorPrimary">@color/fm_primary</item>
         <item name="colorOnPrimary">@color/fm_onPrimary</item>
         <item name="colorPrimaryContainer">@color/fm_primaryContainer</item>
@@ -200,7 +206,7 @@
 
 
     <!-- 柔粉玫瑰：全量覆盖基础主题的配色 attr，亮暗模式由 @color 资源限定符自动切换 -->
-    <style name="ThemeOverlay.AppTheme.SoftRose" parent="Theme.Material3.Light.NoActionBar">
+    <style name="ThemeOverlay.AppTheme.SoftRose" parent="">
         <item name="colorPrimary">@color/rs_primary</item>
         <item name="colorOnPrimary">@color/rs_onPrimary</item>
         <item name="colorPrimaryContainer">@color/rs_primaryContainer</item>
@@ -251,7 +257,7 @@
     </style>
 
     <!-- 极简白灰（应用默认）：全量覆盖基础主题的配色 attr，亮暗模式由 @color 资源限定符自动切换 -->
-    <style name="ThemeOverlay.AppTheme.Plain" parent="Theme.Material3.Light.NoActionBar">
+    <style name="ThemeOverlay.AppTheme.Plain" parent="">
         <item name="colorPrimary">@color/wg_primary</item>
         <item name="colorOnPrimary">@color/wg_onPrimary</item>
         <item name="colorPrimaryContainer">@color/wg_primaryContainer</item>
@@ -302,7 +308,7 @@
     </style>
 
     <!-- 默认紫韵（SoftFocus）：基础主题为深海蓝调，紫韵降级为覆盖样式 -->
-    <style name="ThemeOverlay.AppTheme.SoftFocus" parent="Theme.Material3.Light.NoActionBar">
+    <style name="ThemeOverlay.AppTheme.SoftFocus" parent="">
         <item name="colorPrimary">@color/sf_primary</item>
         <item name="colorOnPrimary">@color/sf_onPrimary</item>
         <item name="colorPrimaryContainer">@color/sf_primaryContainer</item>

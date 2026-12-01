@@ -520,6 +520,20 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     private fun dp(v: Float): Float = v * resources.displayMetrics.density
 
     /** Clicking any notification card opens its full details. */
+    /**
+     * 卡片样式变更后刷新列表：已附加的卡片直接重应用；RecyclerView 回收
+     * 缓存中的卡片不在视图树上、遍历不到，用 notifyItemRangeChanged 让它们
+     * 失效并在复用时重新绑定（onCardBound 会应用最新样式），避免列表里
+     * 部分卡片停留在旧样式。
+     */
+    fun refreshCardStyles() {
+        val root = _binding?.root ?: return
+        CardStyleEngine.refreshAttachedCards(root)
+        if (notificationAdapter.itemCount > 0) {
+            notificationAdapter.notifyItemRangeChanged(0, notificationAdapter.itemCount)
+        }
+    }
+
     private fun handleCardClick(log: NotificationLog) {
         showNotificationDetail(log)
     }

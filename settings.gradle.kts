@@ -38,6 +38,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-
+// 迁移的时候记得把下面这个项目根名称改了
 rootProject.name = "TingFeng"
 include(":app")
