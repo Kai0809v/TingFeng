@@ -55,7 +55,7 @@ ColorOS 自带「通知历史」，其他系统大多没有。既然系统不给
 - 内置纸感风线背景，自定义壁纸开启时自动叠加暗角与遮罩保证可读
 - 亮 / 暗色跟随系统，顶栏、面板与卡片均由统一设计 token 驱动
 
-> **双风格维护提示**：风笺与液态玻璃的材质、顶栏形态、Dock 以及卡片列表的底部预留是两套独立分支。修改任意页面时，请分别在两种「界面风格」下检查效果并同步修改，避免改动只在其中一套风格下生效。
+> **实现说明**：两套界面风格共用同一套 Compose 页面与组件，差异只存在于 `ui/components` 的材质层（顶栏、Dock、卡片、悬浮按钮、面板）；页面层不写风格分支。修改界面后仍建议在两种风格下各检查一次视觉效果。
 
 ---
 
@@ -118,7 +118,7 @@ cd TingFeng
 
 - **语言 / 架构**：Kotlin 为主（早期页面保留少量 Java），单 `MainActivity` + `ViewPager2` 常驻三页，懒加载、建后不销毁
 - **数据层**：`NotificationListenerService` → Room（`Flow` 驱动 UI 刷新）
-- **界面**：View 体系（Material Components + ViewBinding），底部 Dock 与部分组件使用 Compose
+- **界面**：设置 / 统计 / 主页均为单一 Compose 实现，`MainActivity` 是完整 Compose 外壳，`ViewPager2` 以 `AndroidView` 托管在 Compose 树内；低版本仅关闭液态玻璃的 Backdrop 高级效果，不维护第二套页面
 - **主题系统**：Material 3 `ThemeOverlay` 全量覆盖配色 attr，支持亮/暗自动切换与 Android 12+ 动态取色；主题色可生成三段色相渐变
 - **通知过滤**：在服务入口按包名 / 关键词拦截，配置变更实时生效
 - **液态玻璃**：基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 实时采样页面内容（blur 16dp + vibrancy + Android 13+ 折射），统一材质封装在 `ui/components/TingLiquidGlass.kt`，顶栏、Dock、通知卡片、回到顶部按钮与底部弹窗共用同一套内衬与高光参数
@@ -128,15 +128,15 @@ cd TingFeng
 
 ```
 app/src/main/java/com/dreamct/tingfeng/
-├── MainActivity.java          单 Activity 宿主（ViewPager2 + 悬浮 Dock）
+├── MainActivity.java          单 Activity 宿主（Compose 外壳 + ViewPager2）
 ├── data/                      Room：通知记录、用户表、DAO
 ├── service/                   通知监听服务、配置仓库（TingConfig）
 ├── ui/
 │   ├── animation/             动画统一目录
-│   ├── components/            液态玻璃统一材质与顶栏/Dock/弹窗/悬浮按钮宿主
+│   ├── components/            液态玻璃材质、页面顶栏/骨架、弹窗与通用组件
 │   ├── design/                界面风格规格、密度与设计 token
-│   ├── home/                  主页：堆叠卡片、搜索、滑动删除、卡片样式引擎
-│   ├── navigation/            三 tab 分页、Compose 底部 Dock、顶栏动画接口
+│   ├── home/                  主页：堆叠卡片、搜索、多选、卡片样式引擎
+│   ├── navigation/            应用外壳（背景 + Dock）、三 tab 分页、顶栏动画接口
 │   ├── settings/              设置页：外观、通知过滤、服务开关
 │   ├── stats/                 统计页：近 7 天通知频率
 │   └── theme/                 主题枚举、渐变与取色工具
