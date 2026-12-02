@@ -3,7 +3,6 @@ package com.dreamct.tingfeng.ui.home
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.drawable.Drawable
-import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -43,12 +44,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -72,18 +78,16 @@ import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.WindLineArt
+import com.dreamct.tingfeng.ui.components.tingLiquidGlass
 import com.dreamct.tingfeng.ui.design.TingTokens
 import com.dreamct.tingfeng.ui.design.resolve
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
 import com.google.android.material.R as MaterialR
-import com.kyant.backdrop.BackdropEffectScope
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -107,6 +111,13 @@ fun ComposeNotificationPanel(
     /** 窗口总高度：背景暗角与根背景使用同一高度，保证上下渐变连续 */
     windowHeightPx: Int = 0,
     topClipDp: Float = HFConfig.topClipDp,
+    /**
+     * 顶栏玻璃共享采样层：面板把「背景 + 卡片」录制到 layer 后写入该 State，
+     * 顶栏玻璃读取同一 GraphicsLayer，实时模糊滚动到顶栏下方的卡片。
+     * headerOriginState 记录面板在窗口中的原点，供顶栏对齐采样坐标。
+     */
+    headerBackdropState: MutableState<LayerBackdrop?>? = null,
+    headerOriginState: MutableState<Offset>? = null,
     emptyState: HomeEmptyState = HomeEmptyState.NONE,
     emptyActionLabel: String = "去设置开启服务",
     onEmptyAction: () -> Unit = {},
@@ -117,6 +128,10 @@ fun ComposeNotificationPanel(
 ) {
     val context = LocalContext.current
     val backdrop = rememberLayerBackdrop()
+    val headerBackdrop = rememberLayerBackdrop()
+    LaunchedEffect(headerBackdrop) {
+        headerBackdropState?.value = headerBackdrop
+    }
     val themeSurface = remember(styleVersion) {
         Color(CardStyleEngine.themeColor(context, MaterialR.attr.colorSurface, 0xFFF7F7F7.toInt()))
     }
@@ -131,47 +146,61 @@ fun ComposeNotificationPanel(
     val wallpaper by AppWallpaperApplier.wallpaperState.collectAsState()
     val tokens = remember(styleVersion) { TingTokens.resolve(context) }
 
-    Box(modifier.fillMaxSize()) {
-        // 唯一的 backdrop 源：与根内容视图同源的「风」背景（内置背景 + 壁纸 + 暗角）。
-        // 玻璃卡片全部采样这一层——不把相邻卡片纳入采样，避免卡与卡之间出现硬边。
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawIntoCanvas { canvas ->
-                    // 按窗口坐标系绘制：面板起点在状态栏下方，与根背景（从窗口 y=0 绘制）
-                    // 共用同一偏移与同一总高度，顶部暗角不会再从这里重新开始，消除接缝。
-                    val native = canvas.nativeCanvas
-                    native.save()
-                    if (windowTopOffsetPx > 0) {
-                        native.translate(0f, -windowTopOffsetPx.toFloat())
+    val density = LocalDensity.current
+    Box(
+        modifier
+            .fillMaxWidth()
+            // 面板本身位于状态栏之下（windowTopOffsetPx = 状态栏高度）。
+            // 向上越界一个状态栏高度并补足窗口总高，使卡片/背景/采样层都从
+            // 屏幕最顶端开始绘制，卡片可以像设置页一样延伸到状态栏后面，
+            // 由顶栏玻璃实时采样（父链已关闭裁剪）。
+            .offset { IntOffset(0, -windowTopOffsetPx) }
+            .then(
+                if (windowHeightPx > 0) {
+                    Modifier.height(with(density) { windowHeightPx.toDp() })
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            )
+            .onGloballyPositioned { headerOriginState?.value = it.positionInWindow() }
+    ) {
+        // 顶栏采样层：包含背景与滚动中的卡片，供顶栏玻璃读取；
+        // 卡片自身仍只采样背景层（backdrop），避免卡与卡之间出现硬边。
+        Box(Modifier.fillMaxSize().layerBackdrop(headerBackdrop)) {
+            // 卡片 backdrop 源：与根内容视图同源的「风」背景（内置背景 + 壁纸 + 暗角）
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawIntoCanvas { canvas ->
+                        // 面板已上移到窗口顶部：这里直接按窗口坐标系绘制整窗背景，
+                        // 与根背景共用同一原点与总高度，顶部暗角不会重新开始，消除接缝。
+                        TingBackgroundPainter.draw(
+                            canvas = canvas.nativeCanvas,
+                            width = size.width.toInt(),
+                            height = if (windowHeightPx > 0) windowHeightPx else size.height.toInt(),
+                            context = context,
+                            wallpaper = wallpaper,
+                            wallpaperAlpha = wallpaperAlpha
+                        )
                     }
-                    TingBackgroundPainter.draw(
-                        canvas = native,
-                        width = size.width.toInt(),
-                        height = if (windowHeightPx > 0) windowHeightPx else size.height.toInt(),
-                        context = context,
-                        wallpaper = wallpaper,
-                        wallpaperAlpha = wallpaperAlpha
-                    )
-                    native.restore()
                 }
             }
+            ComposeCardStack(
+                notifications = notifications,
+                backdrop = backdrop,
+                tokens = tokens,
+                surface = themeSurface,
+                primary = primary,
+                secondary = secondary,
+                scrollToTopRequest = scrollToTopRequest,
+                styleVersion = styleVersion,
+                topInsetPx = topInsetPx.coerceAtLeast(0),
+                topClipDp = topClipDp,
+                onOpen = onOpen,
+                onDismiss = onDismiss,
+                onScroll = onScroll,
+                modifier = Modifier.fillMaxSize()
+            )
         }
-        ComposeCardStack(
-            notifications = notifications,
-            backdrop = backdrop,
-            tokens = tokens,
-            surface = themeSurface,
-            primary = primary,
-            secondary = secondary,
-            scrollToTopRequest = scrollToTopRequest,
-            styleVersion = styleVersion,
-            topInsetPx = topInsetPx.coerceAtLeast(0),
-            topClipDp = topClipDp,
-            onOpen = onOpen,
-            onDismiss = onDismiss,
-            onScroll = onScroll,
-            modifier = Modifier.fillMaxSize()
-        )
         if (notifications.isEmpty() && emptyState != HomeEmptyState.NONE) {
             val topInsetDp = with(LocalDensity.current) { topInsetPx.toDp() }
             Column(
@@ -232,7 +261,7 @@ fun ComposeNotificationPanel(
 @Composable
 private fun ComposeCardStack(
     notifications: List<NotificationLog>,
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: LayerBackdrop,
     tokens: TingTokens,
     surface: Color,
     primary: Color,
@@ -354,21 +383,21 @@ private fun ComposeCardStack(
         )
         val drawOrder = placements.sortedByDescending { it.position }
 
+        val cardLeftPx = (widthPx - with(densityScope) { cardWidth.roundToPx() }) / 2
         drawOrder.forEach { placement ->
             val log = notifications[placement.position]
-            // 折叠区的卡片大部分被前一张盖住，只露出细条：不参与实时模糊，
-            // 省掉每帧额外的 RenderEffect 采样（展开区卡片保持全部效果）。
             val folded = placement.folded
-            // 玻璃卡只采样页面背景层，绝不把相邻卡片纳入采样：
-            // 卡片之间是重叠堆叠的，一旦把身后的卡片算进采样，被盖住那张卡的顶边
-            // 就会在玻璃上留下一条硬边（白色断层），这张卡一移动/换状态这条硬边就跳，
-            // 看起来就像“穿透了后面的卡片、直接从背景取样”。
-            // 表面不透明度已提高到能盖住身后的卡片，所以不需要卡与卡之间互相采样。
+            // 身后卡片：position 更大 = Z 轴更靠后（先绘制）。
+            // 玻璃卡把这些卡片的轮廓画进自己的采样层，形成真实堆叠感。
+            val behind = drawOrder.filter { it.position > placement.position }
             val visualScale = placement.scale
             key(log.id) {
                 ComposeNotificationCard(
                     log = log,
                     backdrop = backdrop,
+                    behindPlacements = behind,
+                    cardLeftPx = cardLeftPx,
+                    placementTopPx = placement.top,
                     tokens = tokens,
                     surface = surface,
                     primary = primary,
@@ -487,7 +516,11 @@ private fun stackPlacements(
 @Composable
 private fun ComposeNotificationCard(
     log: NotificationLog,
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: LayerBackdrop,
+    /** 当前卡片身后（Z 轴更靠后）的卡片位置，用于玻璃采样堆叠层次 */
+    behindPlacements: List<CardPlacement>,
+    cardLeftPx: Int,
+    placementTopPx: Int,
     tokens: TingTokens,
     surface: Color,
     primary: Color,
@@ -507,11 +540,11 @@ private fun ComposeNotificationCard(
     val preset = remember(styleVersion) { CardStyleEngine.findPreset(TingConfig.cardGradientId(context)) }
     val presetColors = remember(styleVersion) { preset.colors.map { Color(it) } }
     val liquid = style == CardStyleEngine.TYPE_LIQUID
-    // 毛玻璃：纯 blur + 较高不透明度表面，保证正文可读；
-    // 液态玻璃：低不透明度 + vibrancy/lens 折射 + 左上受光斜带，更清透、更有流动感。
-    val glassSurface = if (dark) Color(0xE621262D) else Color(0xE6F7FAFD)
+    // 毛玻璃：blur + 75% 表面，保证正文可读；
+    // 液态玻璃：更低不透明度（约 63%~66%）+ vibrancy/lens 折射 + 白色内衬/高光边框。
+    val glassSurface = if (dark) Color(0xC021262D) else Color(0xC0F7FAFD)
     val foldedGlassSurface = if (dark) Color(0xFF23272C) else Color(0xFFF2F5F9)
-    val liquidSurface = if (dark) Color(0xC7222A33) else Color(0xC7FFFFFF)
+    val liquidSurface = if (dark) Color(0xA6222A33) else Color(0xA8FFFFFF)
     val foldedLiquidSurface = if (dark) Color(0xFF252B33) else Color(0xFFF4F7FB)
     val expandedSurface = if (liquid) liquidSurface else glassSurface
     val foldedSurface = if (liquid) foldedLiquidSurface else foldedGlassSurface
@@ -520,43 +553,35 @@ private fun ComposeNotificationCard(
         animationSpec = tween(durationMillis = 240),
         label = "glassAmount"
     )
+    // 每张卡自己的采样源：背景层（按卡片当前位置平移）+ 身后卡片轮廓。
+    // 这里用 layerBackdrop 每帧录制，而不是 CanvasBackdrop：后者的平移是
+    // 录制期固化的绘制指令，卡片滚动后绘制节点命中缓存，仍会截取旧位置的
+    // 壁纸，表现为玻璃内容不随滚动变化。layerBackdrop 的内容每帧重录，
+    // 坐标在绘制阶段读取最新值，采样因此实时跟随卡片位置。
+    val cardSource = rememberLayerBackdrop()
+    val latestCardLeft = rememberUpdatedState(cardLeftPx)
+    val latestPlacementTop = rememberUpdatedState(placementTopPx)
+    val latestBehind = rememberUpdatedState(behindPlacements)
+    val latestFoldedSurface = rememberUpdatedState(foldedSurface)
+    val latestExpandedSurface = rememberUpdatedState(expandedSurface)
     val cardModifier = when (style) {
         CardStyleEngine.TYPE_GLASS, CardStyleEngine.TYPE_LIQUID -> {
-            if (folded && glassAmount <= 0.001f) {
-                Modifier.background(foldedSurface, shape)
+            val surfaceColor = lerp(foldedSurface, expandedSurface, glassAmount)
+            // 折叠 peek 也使用玻璃材质；不透明度略高，保证细条仍可读
+            val tintColor = if (folded && glassAmount <= 0.5f) {
+                foldedSurface.copy(alpha = 0.72f)
             } else {
-                val surfaceColor = lerp(foldedSurface, expandedSurface, glassAmount)
-                val cardEffects: BackdropEffectScope.() -> Unit = if (liquid) {
-                    {
-                        vibrancy()
-                        blur(6.dp.toPx())
-                        if (Build.VERSION.SDK_INT >= 33) lens(14.dp.toPx(), 28.dp.toPx())
-                    }
-                } else {
-                    { blur(14.dp.toPx()) }
-                }
-                val onSurface: DrawScope.() -> Unit = {
-                    drawRect(surfaceColor)
-                    if (liquid) {
-                        drawRect(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (dark) 0.10f else 0.30f),
-                                    Color.Transparent
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(size.width, size.height * 0.9f)
-                            )
-                        )
-                    }
-                }
-                Modifier.drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { shape },
-                    effects = cardEffects,
-                    onDrawSurface = onSurface
-                )
+                surfaceColor
             }
+            Modifier.tingLiquidGlass(
+                backdrop = cardSource,
+                shape = shape,
+                isDark = dark,
+                tint = tintColor,
+                blurRadius = TingLiquidGlassStyle.blurRadius,
+                enableVibrancy = liquid,
+                enableLens = liquid && !folded
+            )
         }
         CardStyleEngine.TYPE_GRADIENT -> Modifier.background(Brush.linearGradient(presetColors), shape)
         else -> Modifier.background(
@@ -588,6 +613,46 @@ private fun ComposeNotificationCard(
             .onSizeChanged { cardWidthPx = it.width.toFloat() }
             .clip(shape)
     ) {
+        // 玻璃采样源（位于最底层，绘制在玻璃之前）：
+        // 背景按卡片当前位置截取，再叠加身后卡片轮廓，形成堆叠层次。
+        // 滚动时每帧重录，玻璃读到的始终是卡片当前所在位置的壁纸。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layerBackdrop(cardSource)
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val left = latestCardLeft.value
+                val top = latestPlacementTop.value
+                withTransform({
+                    translate(-left.toFloat(), -top.toFloat())
+                }) {
+                    drawLayer(backdrop.graphicsLayer)
+                }
+                val cornerPx = tokens.spec.cardCornerDp.dp.toPx()
+                latestBehind.value.forEach { behind ->
+                    val relTop = (behind.top - top).toFloat()
+                    val behindColor =
+                        if (behind.folded) latestFoldedSurface.value else latestExpandedSurface.value
+                    withTransform({
+                        scale(
+                            behind.scale,
+                            behind.scale,
+                            pivot = Offset(size.width / 2f, relTop + size.height / 2f)
+                        )
+                    }) {
+                        drawRoundRect(
+                            // 轮廓只提供「后面有一张卡」的层次，不把前卡压成不透明
+                            color = behindColor.copy(alpha = 0.45f),
+                            topLeft = Offset(0f, relTop),
+                            size = Size(size.width, size.height),
+                            cornerRadius = CornerRadius(cornerPx, cornerPx)
+                        )
+                    }
+                }
+            }
+        }
+
         // 滑动删除时露出的底层：随位移增加红色底与「删除」提示
         Box(
             Modifier
@@ -615,16 +680,11 @@ private fun ComposeNotificationCard(
                 }
                 .then(cardModifier)
                 .then(
-                    if (style == CardStyleEngine.TYPE_GLASS || style == CardStyleEngine.TYPE_LIQUID) {
-                        val edgeAlpha = when {
-                            style == CardStyleEngine.TYPE_LIQUID && dark -> 0.42f
-                            style == CardStyleEngine.TYPE_LIQUID -> 0.75f
-                            dark -> 0.32f
-                            else -> 0.68f
-                        }
-                        Modifier.border(1.dp, Color.White.copy(alpha = edgeAlpha), shape)
-                    } else {
+                    // 玻璃类样式的高光边框已由 tingLiquidGlass 绘制，这里只处理普通样式
+                    if (style != CardStyleEngine.TYPE_GLASS && style != CardStyleEngine.TYPE_LIQUID) {
                         Modifier.border(1.dp, tokens.outlineVariant.copy(alpha = 0.35f), shape)
+                    } else {
+                        Modifier
                     }
                 )
                 .clickable(

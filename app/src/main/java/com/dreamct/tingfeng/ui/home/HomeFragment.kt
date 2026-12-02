@@ -44,8 +44,12 @@ import com.dreamct.tingfeng.data.NotificationLog
 import com.dreamct.tingfeng.databinding.FragmentHomeBinding
 import com.dreamct.tingfeng.service.Ting
 import com.dreamct.tingfeng.service.TingConfig
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassFab
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassTopBar
 import com.dreamct.tingfeng.ui.design.TingHeaderVariant
+import androidx.compose.ui.geometry.Offset
 import com.dreamct.tingfeng.ui.design.TingStyleSpec
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.dreamct.tingfeng.ui.design.TingView
 import com.dreamct.tingfeng.ui.navigation.TopBarAnimatable
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
@@ -112,6 +116,13 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     // 数据库首查是否已返回：false 时列表与顶栏显示载入态，避免闪现「风平浪静」
     private val dataReady = mutableStateOf(false)
 
+    // 顶栏玻璃共享采样层：卡片面板组合后写入（背景 + 滚动卡片），
+    // 顶栏玻璃读取同一 GraphicsLayer，实现「卡片滑到顶栏下方被实时模糊」。
+    private val glassHeaderBackdrop = mutableStateOf<LayerBackdrop?>(null)
+    private val glassHeaderOrigin = mutableStateOf(Offset.Zero)
+
+
+
     // 当前界面风格 token（风笺/流光/风眼）：顶栏高度、字号、材质从这里取
     private lateinit var styleSpec: TingStyleSpec
     private var headerExpandedDp = 136f
@@ -159,6 +170,9 @@ class HomeFragment : Fragment(), TopBarAnimatable {
         // 把风格密度回填到 HFConfig，pre-31 的 View 卡片与堆叠参数同源
         HFConfig.cardCornerRadiusDp = styleSpec.cardCornerDp
         HFConfig.expandedCardSpacingDp = styleSpec.cardGapDp
+        // 液态玻璃：列表延伸到 Dock 下方，让 Dock 能采样到卡片；
+        // 风笺保持原有 Dock 预留高度，避免最后一张卡片被遮挡。
+        HFConfig.stackDockReserveDp = if (styleSpec.glassChrome) 40f else 88f
         titleExpandedSp = when (styleSpec.header) {
             TingHeaderVariant.EDITORIAL -> 34f
             TingHeaderVariant.GLASS -> 26f
@@ -444,7 +458,10 @@ class HomeFragment : Fragment(), TopBarAnimatable {
         // 列表起点固定为「展开态顶栏底部 + 8dp 呼吸」，不跟随顶栏压缩高度变化：
         // 旧实现监听顶栏 layout 实时回写 inset，滚动压缩时整个卡片列表会被带着上移。
         // 顶栏与 Compose 宿主同属 fragment 根布局，顶栏底边在父坐标中恒等于内容高度。
-        composeListTopInsetPx.intValue = dp(headerExpandedDp + 8f).toInt()
+        // 液态玻璃面板已上移到窗口顶部，卡片起点需要补上状态栏高度，
+        // 才能在视觉上仍位于展开态顶栏下方 + 8dp 呼吸处。
+        composeListTopInsetPx.intValue =
+            statusBarTop + dp(headerExpandedDp + 8f).toInt()
         recyclerView.visibility = View.GONE
         host.setContent {
             ComposeNotificationPanel(
@@ -454,6 +471,10 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                 topInsetPx = composeListTopInsetPx.intValue,
                 windowTopOffsetPx = composeWindowTopPx.intValue,
                 windowHeightPx = resources.displayMetrics.heightPixels,
+                // 顶栏玻璃采样「背景 + 卡片」层；卡片可延伸到顶栏下方
+                topClipDp = HFConfig.topClipDp,
+                headerBackdropState = glassHeaderBackdrop,
+                headerOriginState = glassHeaderOrigin,
                 emptyState = when {
                     composeNotifications.value.isNotEmpty() -> HomeEmptyState.NONE
                     !dataReady.value -> HomeEmptyState.NONE
@@ -521,6 +542,11 @@ class HomeFragment : Fragment(), TopBarAnimatable {
         binding.root.doOnAttach {
             ViewCompat.getRootWindowInsets(it)?.let(::applyInsets)
             ViewCompat.requestApplyInsets(it)
+            // 液态玻璃外壳把 pager 放进 Compose 后，首次 insets 分发可能被错过：
+            // attach 后下一帧补读一次，保证顶栏负 margin 仍能覆盖状态栏。
+            it.post {
+                ViewCompat.getRootWindowInsets(it)?.let(::applyInsets)
+            }
         }
         if (!composeCardsEnabled) recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -555,6 +581,9 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     /** insets 就绪：记录状态栏高度，并同步列表顶部留白与顶栏几何 */
     private fun applyInsets(insets: WindowInsetsCompat) {
         statusBarTop = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+        // 面板全屏化后卡片坐标从窗口顶算起：起点补状态栏高度
+        composeListTopInsetPx.intValue =
+            statusBarTop + dp(headerExpandedDp + 8f).toInt()
         composeWindowTopPx.intValue = statusBarTop
         // 列表内容避开展开态顶栏（状态栏 + 16dp 间距 + 展开高度 + 8dp 呼吸）
         recyclerView.setPadding(
@@ -580,7 +609,11 @@ class HomeFragment : Fragment(), TopBarAnimatable {
      */
     private fun applyTopBarGeometry(progress: Float) {
         val lp = floatingTopBar.layoutParams as ViewGroup.MarginLayoutParams
-        val inset = if (styleSpec.header == TingHeaderVariant.GLASS) dp(12f).toInt() else 0
+        val inset = if (styleSpec.header == TingHeaderVariant.GLASS && !styleSpec.glassChrome) {
+            dp(12f).toInt()
+        } else {
+            0
+        }
         lp.leftMargin = inset
         lp.rightMargin = inset
         // 顶栏常驻覆盖状态栏：卡片顶边钉在屏幕最顶端（负边距越出 fragment 上边界）
@@ -764,14 +797,35 @@ class HomeFragment : Fragment(), TopBarAnimatable {
             }
 
             TingHeaderVariant.GLASS -> {
-                val surface = TingView.surface(context)
-                card.setCardBackgroundColor(
-                    Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
-                )
-                card.radius = dp(26f)
-                card.strokeWidth = dp(1f).toInt()
-                card.strokeColor = Color.argb(0x59, 255, 255, 255)
-                card.cardElevation = dp(5f)
+                if (styleSpec.glassChrome && Build.VERSION.SDK_INT >= 31) {
+                    // 液态玻璃：整块顶栏改为 Compose 玻璃背景（真实模糊/折射）
+                    card.setCardBackgroundColor(Color.TRANSPARENT)
+                    // 液态玻璃顶栏与屏幕齐宽：卡片自身不裁圆角，由玻璃层画底部圆角
+                    card.radius = 0f
+                    card.strokeWidth = 0
+                    card.cardElevation = 0f
+                    TingLiquidGlassTopBar.install(
+                        card, 26f, binding.topBarContainer,
+                        glassHeaderBackdrop, glassHeaderOrigin,
+                        fullWidth = true
+                    )
+                    // 回到顶部按钮同样改为液态玻璃：采样通知面板内容层，
+                    // 滚动时按钮背后的卡片变化会被实时模糊/折射。
+                    TingLiquidGlassFab.install(
+                        binding.floatingToolbar,
+                        glassHeaderBackdrop,
+                        glassHeaderOrigin
+                    )
+                } else {
+                    val surface = TingView.surface(context)
+                    card.setCardBackgroundColor(
+                        Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
+                    )
+                    card.radius = dp(26f)
+                    card.strokeWidth = dp(1f).toInt()
+                    card.strokeColor = Color.argb(0x59, 255, 255, 255)
+                    card.cardElevation = dp(5f)
+                }
             }
 
             TingHeaderVariant.COMPACT -> {

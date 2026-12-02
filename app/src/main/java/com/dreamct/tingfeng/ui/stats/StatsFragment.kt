@@ -2,6 +2,7 @@ package com.dreamct.tingfeng.ui.stats
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -12,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
@@ -24,11 +26,14 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.dreamct.tingfeng.MainActivity
 import com.dreamct.tingfeng.data.AppDatabase
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassPageInstaller
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassTopBar
 import com.dreamct.tingfeng.ui.design.TingHeaderVariant
 import com.dreamct.tingfeng.ui.design.TingStyleSpec
 import com.dreamct.tingfeng.ui.design.TingView
 import com.dreamct.tingfeng.ui.navigation.TopBarAnimatable
 import com.google.android.material.card.MaterialCardView
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -58,6 +63,10 @@ class StatsFragment : Fragment(), TopBarAnimatable {
     private lateinit var barSubtitle: TextView
     private lateinit var listScroll: NestedScrollView
     private val statsState = mutableStateOf<StatsUiModel?>(null)
+
+    // 顶栏玻璃共享采样层（页面内容 + 背景）
+    private val liquidBackdrop = mutableStateOf<LayerBackdrop?>(null)
+    private val liquidOrigin = mutableStateOf(Offset.Zero)
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -134,6 +143,16 @@ class StatsFragment : Fragment(), TopBarAnimatable {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
+        // 液态玻璃：滚动内容包进 layerBackdrop，供顶栏玻璃实时采样
+        if (styleSpec.glassChrome && Build.VERSION.SDK_INT >= 31) {
+            TingLiquidGlassPageInstaller.install(
+                root,
+                listScroll,
+                liquidBackdrop,
+                liquidOrigin
+            )
+        }
+
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             statusBarTop = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
             applyTopBarGeometry()
@@ -149,6 +168,13 @@ class StatsFragment : Fragment(), TopBarAnimatable {
                 parent = parent.parent as? ViewGroup
             }
             ViewCompat.requestApplyInsets(v)
+            // 液态玻璃外壳下懒加载页首次 insets 分发可能被错过，attach 后补读一次
+            v.post {
+                ViewCompat.getRootWindowInsets(v)?.let { insets ->
+                    statusBarTop = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+                    applyTopBarGeometry()
+                }
+            }
         }
         root.doOnLayout { applyTopBarGeometry() }
 
@@ -171,14 +197,27 @@ class StatsFragment : Fragment(), TopBarAnimatable {
             }
 
             TingHeaderVariant.GLASS -> {
-                val surface = TingView.surface(ctx)
-                topBar.setCardBackgroundColor(
-                    Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
-                )
-                topBar.strokeWidth = dp(1f)
-                topBar.strokeColor = Color.argb(0x59, 255, 255, 255)
-                topBar.radius = dp(26f).toFloat()
-                topBar.cardElevation = dp(5f).toFloat()
+                if (styleSpec.glassChrome && Build.VERSION.SDK_INT >= 31) {
+                    // 液态玻璃：整块顶栏改为 Compose 玻璃背景（真实模糊/折射）
+                    topBar.setCardBackgroundColor(Color.TRANSPARENT)
+                    topBar.strokeWidth = 0
+                    topBar.radius = 0f
+                    topBar.cardElevation = 0f
+                    TingLiquidGlassTopBar.install(
+                        topBar, 26f, barContent,
+                        liquidBackdrop, liquidOrigin,
+                        fullWidth = true
+                    )
+                } else {
+                    val surface = TingView.surface(ctx)
+                    topBar.setCardBackgroundColor(
+                        Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
+                    )
+                    topBar.strokeWidth = dp(1f)
+                    topBar.strokeColor = Color.argb(0x59, 255, 255, 255)
+                    topBar.radius = dp(26f).toFloat()
+                    topBar.cardElevation = dp(5f).toFloat()
+                }
             }
 
             TingHeaderVariant.COMPACT -> {
@@ -204,7 +243,11 @@ class StatsFragment : Fragment(), TopBarAnimatable {
         if (statusBarTop <= 0) return
         val lp = topBar.layoutParams as FrameLayout.LayoutParams
         lp.topMargin = -statusBarTop
-        val horizontalInset = if (styleSpec.header == TingHeaderVariant.GLASS) dp(12f) else 0
+        val horizontalInset = if (styleSpec.header == TingHeaderVariant.GLASS && !styleSpec.glassChrome) {
+            dp(12f)
+        } else {
+            0
+        }
         lp.leftMargin = horizontalInset
         lp.rightMargin = horizontalInset
         barContent.setPadding(

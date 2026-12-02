@@ -13,6 +13,8 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.compose.ui.platform.ComposeView;
+import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -21,6 +23,7 @@ import androidx.viewpager2.widget.ViewPager2;
 import androidx.fragment.app.Fragment;
 
 import com.dreamct.tingfeng.databinding.ActivityMainBinding;
+import com.dreamct.tingfeng.ui.design.UiStyle;
 import com.dreamct.tingfeng.ui.home.HomeFragment;
 import com.dreamct.tingfeng.ui.navigation.FloatingDockInstaller;
 import com.dreamct.tingfeng.ui.navigation.MainPagerAdapter;
@@ -46,6 +49,31 @@ public class MainActivity extends AppCompatActivity {
         if (binding != null) {
             binding.mainPager.setCurrentItem(MainPagerAdapter.POSITION_SETTINGS, true);
         }
+    }
+
+    /**
+     * 液态玻璃外壳：把 pager 从 ConstraintLayout 摘下，交给 Compose 的
+     * layerBackdrop 层级；Dock 作为同一 Compose 树的兄弟节点，用
+     * drawBackdrop 采样滚动中的列表/顶栏内容，而不是静态背景。
+     * 必须先把 pager 从原父容器移除，避免一个 View 同时挂两个 parent。
+     */
+    private void installLiquidGlassShell() {
+        ViewGroup container = binding.container;
+        binding.floatingDock.setVisibility(View.GONE);
+
+        ComposeView shell = new ComposeView(this);
+        ConstraintLayout.LayoutParams lp = new ConstraintLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID;
+        lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID;
+        lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID;
+        lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
+        // 加在最底层：顶部服务气泡仍在其上，原 Dock 已隐藏
+        container.addView(shell, 0, lp);
+
+        container.removeView(binding.mainPager);
+        FloatingDockInstaller.installLiquidShell(shell, binding.mainPager);
     }
 
     // 切页后新页视图尚未创建（懒加载首切）时挂起的待播动画页位置（-1 = 无）
@@ -142,8 +170,13 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Dock 点击 → pager 切页；Dock 选中态由 OnPageChangeCallback 驱动
-        FloatingDockInstaller.install(binding.floatingDock, binding.mainPager);
+        // Dock 点击 → pager 切页；Dock 选中态由 OnPageChangeCallback 驱动。
+        // 液态玻璃风格下把 pager 放进 layerBackdrop，Dock 才能采样滚动中的真实内容。
+        if (UiStyle.current(this) == UiStyle.LIQUID_GLASS && Build.VERSION.SDK_INT >= 31) {
+            installLiquidGlassShell();
+        } else {
+            FloatingDockInstaller.install(binding.floatingDock, binding.mainPager);
+        }
 
         // 切页顶栏过渡：新页顶栏从屏幕外滑入（页面实现 TopBarAnimatable，
         // translationY 位移不透壁纸）。视图已建则立即播，未建（懒加载首切）

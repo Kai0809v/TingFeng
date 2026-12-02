@@ -8,8 +8,8 @@ enum class TingBackgroundKind { PAPER, AURORA, GRID }
 /** 顶栏材质变体。 */
 enum class TingHeaderVariant { EDITORIAL, GLASS, COMPACT }
 
-/** 底部 Dock 变体。 */
-enum class TingDockVariant { PAPER, AURORA, INSTRUMENT }
+/** 底部 Dock 变体（LIQUID = Backdrop 实时模糊/折射玻璃，需 API 31+）。 */
+enum class TingDockVariant { PAPER, AURORA, INSTRUMENT, LIQUID }
 
 /** 展示字体族：风笺用衬线，风眼用等宽数字。 */
 enum class TingDisplayFont { SERIF, SANS, MONO }
@@ -45,26 +45,50 @@ data class TingStyleSpec(
 
     companion object {
 
-        fun of(style: UiStyle): TingStyleSpec = TingStyleSpec(
-            style = style,
-            background = TingBackgroundKind.PAPER,
-            header = TingHeaderVariant.EDITORIAL,
-            dock = TingDockVariant.PAPER,
-            displayFont = TingDisplayFont.SERIF,
-            cardHeightDp = 120f,
-            cardGapDp = 8f,
-            cardCornerDp = 22f,
-            panelCornerDp = 22f,
-            rowHeightDp = 64f,
-            headerExpandedDp = 136f,
-            // 76dp：给「日期 + 摘要 + 状态胶囊」留足高度，并在压缩态多留 4dp 下边距
-            headerCollapsedDp = 76f,
-            horizontalPaddingDp = 16f,
-            sectionSpacingDp = 24f,
-            glassChrome = false,
-            serifDisplay = true,
-            monoNumbers = false
-        )
+        fun of(style: UiStyle): TingStyleSpec = when (style) {
+            UiStyle.WIND_NOTE -> TingStyleSpec(
+                style = style,
+                background = TingBackgroundKind.PAPER,
+                header = TingHeaderVariant.EDITORIAL,
+                dock = TingDockVariant.PAPER,
+                displayFont = TingDisplayFont.SERIF,
+                cardHeightDp = 120f,
+                cardGapDp = 8f,
+                cardCornerDp = 22f,
+                panelCornerDp = 22f,
+                rowHeightDp = 64f,
+                headerExpandedDp = 136f,
+                // 76dp：给「日期 + 摘要 + 状态胶囊」留足高度，并在压缩态多留 4dp 下边距
+                headerCollapsedDp = 76f,
+                horizontalPaddingDp = 16f,
+                sectionSpacingDp = 24f,
+                glassChrome = false,
+                serifDisplay = true,
+                monoNumbers = false
+            )
+
+            // 液态玻璃：顶栏改为圆角玻璃材质，Dock 使用 Backdrop 实时模糊/折射；
+            // 背景与卡片密度沿用风笺，避免布局回归。系统 API 不足时 Dock 自动回退。
+            UiStyle.LIQUID_GLASS -> TingStyleSpec(
+                style = style,
+                background = TingBackgroundKind.PAPER,
+                header = TingHeaderVariant.GLASS,
+                dock = TingDockVariant.LIQUID,
+                displayFont = TingDisplayFont.SANS,
+                cardHeightDp = 120f,
+                cardGapDp = 8f,
+                cardCornerDp = 22f,
+                panelCornerDp = 22f,
+                rowHeightDp = 64f,
+                headerExpandedDp = 136f,
+                headerCollapsedDp = 76f,
+                horizontalPaddingDp = 16f,
+                sectionSpacingDp = 24f,
+                glassChrome = true,
+                serifDisplay = false,
+                monoNumbers = false
+            )
+        }
 
         @JvmStatic
         fun current(context: Context): TingStyleSpec =

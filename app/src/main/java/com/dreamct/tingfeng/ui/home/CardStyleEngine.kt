@@ -119,13 +119,13 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
         val dark = isNightMode(card.context)
         // Keep this layer translucent so the Compose backdrop sampled underneath remains visible.
         val colors = if (dark) intArrayOf(
-            0xC9262A2F.toInt(),
-            0xC921252A.toInt(),
-            0xC91B1F24.toInt()
+            0xB8262A2F.toInt(),
+            0xB821252A.toInt(),
+            0xB81B1F24.toInt()
         ) else intArrayOf(
-            0xCFFFFFFF.toInt(),
-            0xC9F7FAFD.toInt(),
-            0xC9EDF3F8.toInt()
+            0xB8FFFFFF.toInt(),
+            0xB8F7FAFD.toInt(),
+            0xB8EDF3F8.toInt()
         )
         card.setCardBackgroundColor(Color.TRANSPARENT)
         applyLayeredFill(

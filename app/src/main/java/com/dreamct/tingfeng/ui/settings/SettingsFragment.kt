@@ -14,6 +14,8 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,7 +26,9 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.foundation.layout.height
@@ -44,8 +48,13 @@ import com.dreamct.tingfeng.service.Ting
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.Author
 import com.dreamct.tingfeng.ui.animation.ThemeRevealAnimator
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassDialog
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassPageInstaller
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassTopBar
 import com.dreamct.tingfeng.ui.design.TingHeaderVariant
 import com.dreamct.tingfeng.ui.design.TingStyleSpec
+import com.dreamct.tingfeng.ui.design.UiStyle
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.dreamct.tingfeng.ui.design.TingView
 import com.dreamct.tingfeng.ui.home.CardStyleEngine
 import com.dreamct.tingfeng.ui.home.ComposeNotificationPanel
@@ -78,6 +87,10 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
     // 状态栏高度（systemBars.top，含挖孔）：顶栏负 margin 越界延伸进状态栏区域
     private var statusBarTop = 0
     private lateinit var styleSpec: TingStyleSpec
+
+    // 顶栏玻璃共享采样层（页面内容 + 背景）
+    private val liquidBackdrop = mutableStateOf<LayerBackdrop?>(null)
+    private val liquidOrigin = mutableStateOf(Offset.Zero)
 
     private val appWallpaperPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null || !isAdded) return@registerForActivityResult
@@ -116,6 +129,16 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         _binding = FragmentSettingsBinding.inflate(inflater, container, false)
         styleSpec = TingStyleSpec.current(requireContext())
 
+        // 液态玻璃：页面滚动内容包进 layerBackdrop，供顶栏玻璃实时采样
+        if (styleSpec.glassChrome && Build.VERSION.SDK_INT >= 31) {
+            TingLiquidGlassPageInstaller.install(
+                binding.root,
+                binding.settingsScroll,
+                liquidBackdrop,
+                liquidOrigin
+            )
+        }
+
         // 顶栏：按界面风格选择透明/玻璃/实心材质，保留越界与入场动画
         setupTopBar()
         applyCardSurfaces()
@@ -151,6 +174,9 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         // 主题设置：底部面板选择应用全局配色；入口摘要实时显示当前主题名
         binding.themeSelection.text = TingTheme.current(requireContext()).displayName
         binding.themeSetting.setOnClickListener { showThemeBottomSheet() }
+
+        // 界面风格：风笺 / 液态玻璃（液态玻璃需 Android 12+ 的实时模糊）
+        setupUiStyleSection()
 
         // ------------------------- 壁纸背景（应用内壁纸） -------------------------
         // 选取图片作为应用背景；「壁纸不透明度」滑块仅在启用时展开显示。
@@ -300,6 +326,14 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             // ViewPager2 下视图 attach 可能错过首次 WindowInsets 分发（主页同类坑）：
             // 强制重分发一次（listener 会设置 statusBarTop 并重算几何）
             ViewCompat.requestApplyInsets(v)
+            // 液态玻璃外壳把 pager 放进 Compose AndroidView 后，懒加载页面的
+            // 首次分发可能仍被错过：attach 后下一帧主动补读一次根 insets
+            v.post {
+                ViewCompat.getRootWindowInsets(v)?.let { insets ->
+                    statusBarTop = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+                    applyTopBarGeometry()
+                }
+            }
         }
         binding.root.doOnLayout { applyTopBarGeometry() }
     }
@@ -309,7 +343,11 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         if (statusBarTop <= 0) return
         val lp = binding.settingsTopBar.layoutParams as FrameLayout.LayoutParams
         lp.topMargin = -statusBarTop
-        val inset = if (styleSpec.header == TingHeaderVariant.GLASS) dp(12f) else 0
+        val inset = if (styleSpec.header == TingHeaderVariant.GLASS && !styleSpec.glassChrome) {
+            dp(12f)
+        } else {
+            0
+        }
         lp.leftMargin = inset
         lp.rightMargin = inset
         binding.settingsTopBar.layoutParams = lp
@@ -361,13 +399,26 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             }
 
             TingHeaderVariant.GLASS -> {
-                bar.setCardBackgroundColor(
-                    Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
-                )
-                bar.strokeWidth = dp(1f)
-                bar.strokeColor = Color.argb(0x59, 255, 255, 255)
-                bar.radius = dp(26f).toFloat()
-                bar.cardElevation = dp(5f).toFloat()
+                if (styleSpec.glassChrome && Build.VERSION.SDK_INT >= 31) {
+                    // 液态玻璃：整块顶栏改为 Compose 玻璃背景（真实模糊/折射）
+                    bar.setCardBackgroundColor(Color.TRANSPARENT)
+                    bar.strokeWidth = 0
+                    bar.radius = 0f
+                    bar.cardElevation = 0f
+                    TingLiquidGlassTopBar.install(
+                        bar, 26f, binding.settingsTopBarContent,
+                        liquidBackdrop, liquidOrigin,
+                        fullWidth = true
+                    )
+                } else {
+                    bar.setCardBackgroundColor(
+                        Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
+                    )
+                    bar.strokeWidth = dp(1f)
+                    bar.strokeColor = Color.argb(0x59, 255, 255, 255)
+                    bar.radius = dp(26f).toFloat()
+                    bar.cardElevation = dp(5f).toFloat()
+                }
             }
 
             TingHeaderVariant.COMPACT -> {
@@ -839,7 +890,101 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             list.addView(row)
         }
 
+        TingLiquidGlassDialog.applyGlass(dialog)
         dialog.show()
+    }
+
+    // ------------------------- 界面风格（全局材质） -------------------------
+
+    /** 「界面风格」入口：点击弹出单选对话框，选择后 recreate 应用新规格 */
+    private fun setupUiStyleSection() {
+        updateUiStyleSummary()
+        binding.uiStyleSetting.setOnClickListener { showUiStyleDialog() }
+    }
+
+    /** 入口摘要：液态玻璃附带 API 门槛提示，低版本明确标注回退 */
+    private fun updateUiStyleSummary() {
+        val style = UiStyle.current(requireContext())
+        binding.uiStyleSummary.text = when {
+            style != UiStyle.LIQUID_GLASS -> style.displayName
+            Build.VERSION.SDK_INT >= 31 -> "液态玻璃 · Android 12+"
+            else -> "液态玻璃 · 半透明回退"
+        }
+    }
+
+    /**
+     * 界面风格选择对话框：
+     *  - 风笺：现有纸感背景 + 透明顶栏 + 纯色 Dock；
+     *  - 液态玻璃：圆角玻璃顶栏 + Backdrop 实时模糊/折射 Dock（API 31+，
+     *    折射需 API 33+），低版本回退为半透明 Dock。
+     * 选择后写入 TingConfig 并 recreate：规格在 Fragment 创建时读取，
+     * 必须重建 Activity 才能让三页与 Dock 同时生效。
+     */
+    private fun showUiStyleDialog() {
+        val context = requireContext()
+        val current = UiStyle.current(context)
+        val styles = UiStyle.entries
+        val density = resources.displayMetrics.density
+        fun dp(v: Float): Int = (v * density).toInt()
+        var checked = styles.indexOf(current).coerceAtLeast(0)
+
+        // 自定义单选视图：MaterialAlertDialog 同时设置 message 与 singleChoiceItems
+        // 时列表会被消息区吞掉，这里用 RadioGroup + 说明文字显式组合。
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24f), dp(4f), dp(24f), 0)
+        }
+        val group = RadioGroup(context).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        styles.forEachIndexed { index, style ->
+            val fallback = style == UiStyle.LIQUID_GLASS && Build.VERSION.SDK_INT < 31
+            group.addView(RadioButton(context).apply {
+                id = View.generateViewId()
+                tag = index
+                text = if (fallback) {
+                    "${style.displayName}（当前系统将回退半透明）"
+                } else {
+                    style.displayName
+                }
+                isChecked = index == checked
+            })
+        }
+        group.setOnCheckedChangeListener { _, id ->
+            checked = (group.findViewById<RadioButton>(id)?.tag as? Int) ?: checked
+        }
+        content.addView(group)
+        content.addView(TextView(context).apply {
+            text = "液态玻璃使用 Backdrop 实时模糊与折射：需要 Android 12（API 31）及以上，" +
+                "折射效果需要 Android 13（API 33）及以上，低版本自动回退为半透明玻璃 Dock。" +
+                "卡片样式仍由「卡片样式」入口独立控制。"
+            textSize = 12f
+            setTextColor(
+                CardStyleEngine.themeColor(
+                    context, MaterialR.attr.colorOnSurfaceVariant, 0xFF5A6068.toInt()
+                )
+            )
+            setPadding(0, dp(4f), 0, 0)
+        })
+
+        MaterialAlertDialogBuilder(context)
+            .setTitle("界面风格")
+            .setView(content)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("应用") { _, _ ->
+                val selected = styles.getOrNull(checked) ?: return@setPositiveButton
+                if (selected == current) return@setPositiveButton
+                TingConfig.setUiStyle(context, selected.id)
+                if (selected == UiStyle.LIQUID_GLASS && Build.VERSION.SDK_INT < 31) {
+                    Toast.makeText(
+                        context,
+                        "当前系统低于 Android 12，液态玻璃将回退为半透明样式",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                requireActivity().recreate()
+            }
+            .show()
     }
 
     /**
@@ -1054,6 +1199,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
 
         refreshBlockedRows()
         refreshKeywordRows()
+        TingLiquidGlassDialog.applyGlass(dialog)
         dialog.show()
     }
 

@@ -16,6 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.data.NotificationLog
+import com.dreamct.tingfeng.ui.components.TingLiquidGlassDialog
 import com.dreamct.tingfeng.ui.design.TingView
 import androidx.appcompat.R as AppCompatR
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -197,6 +198,7 @@ object NotificationDetailSheet {
         ).apply { topMargin = dp(context, 18f) })
 
         dialog.setContentView(root)
+        TingLiquidGlassDialog.applyGlass(dialog)
         dialog.show()
     }
 

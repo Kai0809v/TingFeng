@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 顶栏搜索框胶囊背景：固定 48dp 高 + 24dp 圆角，避免 FilledBox
+     为浮动 label 预留顶部区域导致的圆角不完整。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="24dp" />
+    <solid android:color="?attr/colorSurfaceVariant" />
+</shape>

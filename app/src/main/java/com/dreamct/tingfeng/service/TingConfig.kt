@@ -11,6 +11,7 @@ object TingConfig {
     private const val KEY_WALLPAPER_ALPHA = "wallpaper_alpha"
     private const val KEY_APP_WALLPAPER_ENABLED = "app_wallpaper_enabled"
     private const val KEY_APP_WALLPAPER_URI = "app_wallpaper_uri"
+    private const val KEY_UI_STYLE = "ui_style"
     private const val KEY_CARD_STYLE_TYPE = "card_style_type"
     private const val KEY_CARD_GRADIENT_ID = "card_gradient_id"
     private const val KEY_CARD_LIQUID_GLOSS = "card_liquid_gloss"
@@ -102,6 +103,21 @@ object TingConfig {
     fun appWallpaperUri(context: Context): String? =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(KEY_APP_WALLPAPER_URI, null)
+
+    // ------------------------- 界面风格（全局界面材质） -------------------------
+
+    /** 界面风格 id：wind_note（风笺）/ liquid_glass（液态玻璃） */
+    @JvmStatic
+    fun setUiStyle(context: Context, value: String) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit { putString(KEY_UI_STYLE, value) }
+    }
+
+    @JvmStatic
+    fun uiStyle(context: Context): String {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_UI_STYLE, "wind_note") ?: "wind_note"
+    }
 
     // ------------------------- 卡片样式（通知卡片个性化） -------------------------
 

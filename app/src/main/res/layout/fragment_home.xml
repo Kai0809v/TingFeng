@@ -39,7 +39,9 @@
         <FrameLayout
             android:id="@+id/topBarContainer"
             android:layout_width="match_parent"
-            android:layout_height="128dp">
+            android:layout_height="128dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
             <!-- 标题块：风笺为「overline + 大日期 + 摘要」，流光为「overline + 大标题」，
                  风眼为紧凑单行；搜索态时整块隐藏（见 search_input_layout） -->
@@ -124,19 +126,16 @@
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/search_input_layout"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_gravity="center_vertical"
                 android:layout_marginStart="16dp"
                 android:layout_marginEnd="64dp"
+                android:background="@drawable/bg_search_box"
                 android:visibility="gone"
                 style="@style/Widget.Material3.TextInputLayout.FilledBox.Dense"
-                app:boxBackgroundColor="?attr/colorSurfaceVariant"
+                app:boxBackgroundMode="none"
                 app:boxStrokeWidth="0dp"
                 app:boxStrokeWidthFocused="0dp"
-                app:boxCornerRadiusTopStart="24dp"
-                app:boxCornerRadiusTopEnd="24dp"
-                app:boxCornerRadiusBottomStart="24dp"
-                app:boxCornerRadiusBottomEnd="24dp"
                 app:hintEnabled="false"
                 app:startIconDrawable="@drawable/search"
                 app:startIconTint="?attr/colorOnSurfaceVariant"
@@ -146,8 +145,13 @@
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/search_edit_text"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="@null"
+                    android:gravity="center_vertical"
                     android:hint="搜索通知..."
+                    android:includeFontPadding="false"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="0dp"
                     android:textColorHint="?attr/colorOnSurfaceVariant"
                     android:imeOptions="actionSearch"
                     android:inputType="text"
@@ -194,14 +198,15 @@
         app:cardBackgroundColor="?attr/colorPrimaryContainer"
         app:cardCornerRadius="36dp"
         app:cardElevation="3dp"
-        app:contentPadding="8dp"
+        app:contentPadding="0dp"
         style="@style/Widget.Material3.Toolbar">
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:gravity="center">
+            android:gravity="center"
+            android:padding="8dp">
 
             <!-- 操作图标 1 没有checkable默认false-->
             <com.google.android.material.button.MaterialButton
