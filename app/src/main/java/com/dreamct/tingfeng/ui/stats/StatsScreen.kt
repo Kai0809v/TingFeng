@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.dreamct.tingfeng.ui.components.WindLineArt
+import com.dreamct.tingfeng.ui.design.LocalTingTokens
 import com.dreamct.tingfeng.ui.design.TingTokens
-import com.dreamct.tingfeng.ui.design.resolve
 
 data class StatsAppItem(
     val appName: String,
@@ -56,8 +56,7 @@ fun StatsScreen(
     model: StatsUiModel?,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val tokens = remember(model) { TingTokens.resolve(context) }
+    val tokens = LocalTingTokens.current
     val panelShape = RoundedCornerShape(tokens.spec.panelCornerDp.dp)
 
     Column(

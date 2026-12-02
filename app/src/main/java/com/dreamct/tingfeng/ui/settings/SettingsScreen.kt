@@ -5,9 +5,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,17 +38,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,34 +54,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dreamct.tingfeng.MainActivity
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.data.NotificationLog
 import com.dreamct.tingfeng.service.TingConfig
-import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
 import com.dreamct.tingfeng.ui.components.TingCard
 import com.dreamct.tingfeng.ui.components.TingChevronEnter
 import com.dreamct.tingfeng.ui.components.TingChevronExpand
 import com.dreamct.tingfeng.ui.components.TingChevronForward
 import com.dreamct.tingfeng.ui.components.TingDivider
+import com.dreamct.tingfeng.ui.components.TingPageScaffold
 import com.dreamct.tingfeng.ui.components.TingRow
 import com.dreamct.tingfeng.ui.components.TingSectionHeader
-import com.dreamct.tingfeng.ui.components.TingTopBar
 import com.dreamct.tingfeng.ui.components.TingTrailingValue
 import com.dreamct.tingfeng.ui.components.TingValueRow
 import com.dreamct.tingfeng.ui.design.LocalTingTokens
@@ -97,10 +82,7 @@ import com.dreamct.tingfeng.ui.home.CardStyleEngine
 import com.dreamct.tingfeng.ui.home.ComposeNotificationPanel
 import com.dreamct.tingfeng.ui.theme.TingTheme
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -140,108 +122,21 @@ fun SettingsScreen(
     actions: SettingsActions,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val tokens = LocalTingTokens.current
-    val density = LocalDensity.current
-
-    val realGlassLayer = tokens.spec.glassChrome && Build.VERSION.SDK_INT >= 31
-    val backdrop = rememberLayerBackdrop()
-    val layerOrigin = remember { mutableStateOf(Offset.Zero) }
-
-    var barHeightPx by remember { mutableIntStateOf(0) }
-    val barOffset = remember { Animatable(0f) }
-    var handledEntrance by remember { mutableIntStateOf(0) }
-    val latestBarHeight = rememberUpdatedState(barHeightPx)
-    val latestStatusBarTop = rememberUpdatedState(statusBarTopPx)
-
-    // 切页入场：顶栏从屏幕外（含状态栏区域）滑回。
-    // 只在切页信号变化时启动一次，避免首帧布局期间高度变化反复取消动画；
-    // 首次触发时高度可能尚未测量，等高度就绪后再播放。
-    LaunchedEffect(entranceTick) {
-        if (entranceTick <= handledEntrance) return@LaunchedEffect
-        handledEntrance = entranceTick
-        if (latestBarHeight.value <= 0) {
-            snapshotFlow { barHeightPx }.first { it > 0 }
-        }
-        barOffset.snapTo(-(latestBarHeight.value + latestStatusBarTop.value).toFloat())
-        barOffset.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing)
+    TingPageScaffold(
+        title = "设置",
+        overline = "听风",
+        subtitle = "外观 · 记录 · 关于",
+        statusBarTopPx = statusBarTopPx,
+        entranceTick = entranceTick,
+        extraBottomPadding = 16.dp,
+        modifier = modifier
+    ) { contentPadding ->
+        SettingsContent(
+            contentPadding = contentPadding,
+            serviceConnected = serviceConnected,
+            configVersion = configVersion,
+            actions = actions
         )
-    }
-
-    val dockInset = androidx.compose.ui.res.dimensionResource(
-        R.dimen.floating_dock_content_inset
-    )
-    val topContentPadding = PaddingValues(
-        start = 16.dp,
-        end = 16.dp,
-        top = with(density) { barHeightPx.toDp() } + 8.dp,
-        // ComposeView 向上/向下各越界一个状态栏高度，底部补偿后页面末尾
-        // 仍与 Dock 上方保持原间距
-        bottom = dockInset + 16.dp + with(density) { statusBarTopPx.toDp() }
-    )
-
-    Box(modifier.fillMaxSize()) {
-        if (realGlassLayer) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { layerOrigin.value = it.positionInWindow() }
-                    .layerBackdrop(backdrop)
-            ) {
-                TingPageBackground(layerOrigin.value)
-                SettingsContent(
-                    contentPadding = topContentPadding,
-                    serviceConnected = serviceConnected,
-                    configVersion = configVersion,
-                    actions = actions
-                )
-            }
-        } else {
-            SettingsContent(
-                contentPadding = topContentPadding,
-                serviceConnected = serviceConnected,
-                configVersion = configVersion,
-                actions = actions
-            )
-        }
-
-        TingTopBar(
-            title = "设置",
-            overline = "听风",
-            subtitle = "外观 · 记录 · 关于",
-            statusBarTopPx = statusBarTopPx,
-            backdrop = if (realGlassLayer) backdrop else null,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset { IntOffset(0, barOffset.value.roundToInt()) },
-            onHeightChanged = { barHeightPx = it }
-        )
-    }
-}
-
-/** 页面背景（液态玻璃采样层内的底图）：内置背景 + 应用内壁纸 + 暗角。 */
-@Composable
-private fun TingPageBackground(origin: Offset) {
-    val context = LocalContext.current
-    val windowSize = LocalWindowInfo.current.containerSize
-    val wallpaper by AppWallpaperApplier.wallpaperState.collectAsState()
-    Canvas(Modifier.fillMaxSize()) {
-        drawIntoCanvas { canvas ->
-            val native = canvas.nativeCanvas
-            native.save()
-            if (origin != Offset.Zero) native.translate(-origin.x, -origin.y)
-            TingBackgroundPainter.draw(
-                canvas = native,
-                width = windowSize.width,
-                height = windowSize.height,
-                context = context,
-                wallpaper = wallpaper,
-                wallpaperAlpha = TingConfig.wallpaperAlpha(context)
-            )
-            native.restore()
-        }
     }
 }
 
@@ -261,6 +156,7 @@ private fun SettingsContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
+            .padding(horizontal = 16.dp)
     ) {
         TingSectionHeader("外观")
         TingCard {
