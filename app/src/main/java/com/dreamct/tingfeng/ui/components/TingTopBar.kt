@@ -1,0 +1,163 @@
+package com.dreamct.tingfeng.ui.components
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dreamct.tingfeng.ui.design.LocalTingTokens
+import com.dreamct.tingfeng.ui.design.TingHeaderVariant
+import com.kyant.backdrop.Backdrop
+
+/**
+ * 页面顶栏（设置 / 统计 / 主页同款）：
+ *
+ * - 风笺（EDITORIAL）：近乎实心的 surface 横贯整宽，衬线大标题；
+ * - 液态玻璃（GLASS）：圆角 26dp 的整块玻璃。传入 [backdrop] 且 API 31+
+ *   时使用实时模糊/折射；否则回退半透明 surface + 白色高光描边 + 阴影；
+ * - 紧凑（COMPACT）：实心 surface，隐藏 overline，标题缩小。
+ *
+ * 顶栏本身位于窗口顶部，顶部内边距包含 [statusBarTopPx]（状态栏区域由
+ * 顶栏材质覆盖），页面滚动内容在其后方穿过。
+ */
+@Composable
+fun TingTopBar(
+    title: String,
+    statusBarTopPx: Int,
+    modifier: Modifier = Modifier,
+    overline: String? = null,
+    subtitle: String? = null,
+    backdrop: Backdrop? = null,
+    onHeightChanged: (Int) -> Unit = {}
+) {
+    val tokens = LocalTingTokens.current
+    val spec = tokens.spec
+    val density = LocalDensity.current
+    val statusBarDp = with(density) { statusBarTopPx.toDp() }
+
+    val variant = spec.header
+    val verticalPad = if (variant == TingHeaderVariant.COMPACT) 10.dp else 14.dp
+    val contentPadding = PaddingValues(
+        start = 20.dp,
+        end = 20.dp,
+        top = statusBarDp + verticalPad,
+        bottom = verticalPad
+    )
+
+    val titleStyle = when (variant) {
+        TingHeaderVariant.EDITORIAL -> TextStyle(
+            fontFamily = if (spec.serifDisplay) FontFamily.Serif else FontFamily.SansSerif,
+            fontSize = 30.sp,
+            lineHeight = 36.sp,
+            fontWeight = FontWeight.Normal
+        )
+
+        TingHeaderVariant.GLASS -> TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Normal
+        )
+
+        TingHeaderVariant.COMPACT -> TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+
+    val glassShape = RoundedCornerShape(
+        topStart = 0.dp,
+        topEnd = 0.dp,
+        bottomStart = 26.dp,
+        bottomEnd = 26.dp
+    )
+    val realGlass = variant == TingHeaderVariant.GLASS &&
+            spec.glassChrome && backdrop != null && Build.VERSION.SDK_INT >= 31
+
+    val barModifier = when {
+        realGlass -> Modifier
+            .fillMaxWidth()
+            .tingLiquidGlass(
+                backdrop = requireNotNull(backdrop),
+                shape = glassShape,
+                isDark = tokens.isDark,
+                tint = tokens.surface.copy(
+                    alpha = if (tokens.isDark) {
+                        TingLiquidGlassStyle.DARK_TINT_ALPHA
+                    } else {
+                        TingLiquidGlassStyle.LIGHT_TINT_ALPHA
+                    }
+                )
+            )
+
+        variant == TingHeaderVariant.GLASS -> Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .shadow(5.dp, RoundedCornerShape(26.dp))
+            .background(tokens.surface.copy(alpha = 0.85f), RoundedCornerShape(26.dp))
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.35f),
+                RoundedCornerShape(26.dp)
+            )
+
+        variant == TingHeaderVariant.COMPACT -> Modifier
+            .fillMaxWidth()
+            .background(tokens.surface, RectangleShape)
+
+        else -> Modifier
+            .fillMaxWidth()
+            .background(tokens.surface.copy(alpha = 0.95f), RectangleShape)
+    }
+
+    Box(modifier.fillMaxWidth()) {
+        Column(
+            modifier = barModifier
+                .onSizeChanged { onHeightChanged(it.height) }
+                .padding(contentPadding)
+        ) {
+            if (variant != TingHeaderVariant.COMPACT && overline != null) {
+                Text(
+                    text = overline,
+                    color = tokens.primary,
+                    style = tokens.overlineStyle.copy(fontWeight = FontWeight.Bold)
+                )
+            }
+            Text(
+                text = title,
+                modifier = Modifier.padding(top = 2.dp),
+                color = tokens.onSurface,
+                style = titleStyle,
+                maxLines = 1
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    modifier = Modifier.padding(top = 2.dp),
+                    color = tokens.onSurfaceVariant,
+                    style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}

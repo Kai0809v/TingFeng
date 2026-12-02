@@ -17,7 +17,15 @@ import com.google.android.material.color.MaterialColors
  * 读取基于 context 主题解析、不依赖布局完成，onViewCreated 即可调用。
  */
 fun applyStatusBarIconAppearance(window: Window, decorView: View, backgroundView: View) {
-    val background = MaterialColors.getColor(backgroundView, MaterialR.attr.colorSurface)
+    applyStatusBarIconAppearance(
+        window,
+        decorView,
+        MaterialColors.getColor(backgroundView, MaterialR.attr.colorSurface)
+    )
+}
+
+/** Compose 页面入口：顶栏背景为 Compose 绘制，直接按解析出的 ARGB 自适应图标颜色。 */
+fun applyStatusBarIconAppearance(window: Window, decorView: View, backgroundColor: Int) {
     WindowCompat.getInsetsController(window, decorView).isAppearanceLightStatusBars =
-        Color.luminance(background) > 0.5f
+        Color.luminance(backgroundColor) > 0.5f
 }

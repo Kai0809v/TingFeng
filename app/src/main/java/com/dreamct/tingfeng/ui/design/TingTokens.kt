@@ -3,9 +3,17 @@ package com.dreamct.tingfeng.ui.design
 import android.content.Context
 import android.content.res.Configuration
 import android.util.TypedValue
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +57,52 @@ data class TingTokens(
 }
 
 val LocalTingTokens = staticCompositionLocalOf<TingTokens> {
-    error("TingTokens 未提供：请在 Compose 入口使用 TingTokens.resolve(context)")
+    error("TingTokens 未提供：请在 Compose 入口使用 TingStyleProvider(context)")
+}
+
+/**
+ * Compose 页面统一入口：解析当前界面风格与主题配色，
+ * 同时提供 [LocalTingTokens] 与 Material3 配色（开关/滑杆/单选等控件随主题变化）。
+ *
+ * [specOverride] 仅用于 Preview / 单元测试强制指定风格，运行时传 null。
+ */
+@Composable
+fun TingStyleProvider(
+    specOverride: TingStyleSpec? = null,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val tokens = remember(specOverride) {
+        TingTokens.resolve(context).let { resolved ->
+            if (specOverride == null) resolved else resolved.copy(spec = specOverride)
+        }
+    }
+    val colorScheme = remember(tokens) { tokens.toColorScheme() }
+    CompositionLocalProvider(LocalTingTokens provides tokens) {
+        MaterialTheme(colorScheme = colorScheme, content = content)
+    }
+}
+
+/** 把应用主题 attr 解析出的 token 映射为 Material3 配色（仅覆盖用到的槽位）。 */
+private fun TingTokens.toColorScheme(): ColorScheme {
+    val base = if (isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondaryContainer = secondaryContainer,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceContainer,
+        onSurfaceVariant = onSurfaceVariant,
+        background = background,
+        onBackground = onSurface,
+        outline = onSurfaceVariant.copy(alpha = 0.6f),
+        outlineVariant = outlineVariant,
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer
+    )
 }
 
 /** 解析主题 attr（支持字面量与资源引用），失败返回 fallback。 */
