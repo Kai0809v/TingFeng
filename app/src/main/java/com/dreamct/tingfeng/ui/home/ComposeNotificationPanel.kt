@@ -3,6 +3,7 @@ package com.dreamct.tingfeng.ui.home
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.drawable.Drawable
+import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
@@ -583,37 +584,57 @@ private fun ComposeNotificationCard(
     val latestBehind = rememberUpdatedState(behindPlacements)
     val latestFoldedSurface = rememberUpdatedState(foldedSurface)
     val latestExpandedSurface = rememberUpdatedState(expandedSurface)
+    // RenderEffect（Backdrop 实时模糊/折射）门槛：API 31 以下用半透明渐变近似玻璃质感，
+    // 与旧 View 卡片的回退配色保持一致，保证同一套 Compose UI 全版本可用。
+    val glassSupported = Build.VERSION.SDK_INT >= 31
+    val glassFallbackColors = if (liquid) {
+        if (dark) {
+            listOf(Color(0x5A262C34), Color(0x4821262C), Color(0x3620252B))
+        } else {
+            listOf(Color(0x66FFFFFF), Color(0x52FDFEFF), Color(0x3DF2F7FC))
+        }
+    } else {
+        if (dark) {
+            listOf(Color(0xB8262A2F), Color(0xB821252A), Color(0xB81B1F24))
+        } else {
+            listOf(Color(0xB8FFFFFF), Color(0xB8F7FAFD), Color(0xB8EDF3F8))
+        }
+    }
     val cardModifier = when (style) {
         CardStyleEngine.TYPE_GLASS, CardStyleEngine.TYPE_LIQUID -> {
-            val surfaceColor = lerp(foldedSurface, expandedSurface, glassAmount)
-            // 折叠 peek 也使用玻璃材质；保留一定不透明度，保证细条仍可读
-            val tintColor = if (folded && glassAmount <= 0.5f) {
-                foldedSurface.copy(alpha = 0.64f)
+            if (!glassSupported) {
+                Modifier.background(Brush.linearGradient(glassFallbackColors), shape)
             } else {
-                surfaceColor
+                val surfaceColor = lerp(foldedSurface, expandedSurface, glassAmount)
+                // 折叠 peek 也使用玻璃材质；保留一定不透明度，保证细条仍可读
+                val tintColor = if (folded && glassAmount <= 0.5f) {
+                    foldedSurface.copy(alpha = 0.64f)
+                } else {
+                    surfaceColor
+                }
+                Modifier.tingLiquidGlass(
+                    backdrop = cardSource,
+                    shape = shape,
+                    isDark = dark,
+                    tint = tintColor,
+                    blurRadius = TingLiquidGlassStyle.blurRadius,
+                    // 液态玻璃卡片：更宽的折射带 + 更强位移 + 纵深 + 色散
+                    refractionHeight = if (liquid) {
+                        TingLiquidGlassStyle.cardRefractionHeight
+                    } else {
+                        TingLiquidGlassStyle.refractionHeight
+                    },
+                    refractionAmount = if (liquid) {
+                        TingLiquidGlassStyle.cardRefractionAmount
+                    } else {
+                        TingLiquidGlassStyle.refractionAmount
+                    },
+                    enableVibrancy = liquid,
+                    enableLens = liquid && !folded,
+                    lensDepthEffect = liquid,
+                    lensDispersion = liquid
+                )
             }
-            Modifier.tingLiquidGlass(
-                backdrop = cardSource,
-                shape = shape,
-                isDark = dark,
-                tint = tintColor,
-                blurRadius = TingLiquidGlassStyle.blurRadius,
-                // 液态玻璃卡片：更宽的折射带 + 更强位移 + 纵深 + 色散
-                refractionHeight = if (liquid) {
-                    TingLiquidGlassStyle.cardRefractionHeight
-                } else {
-                    TingLiquidGlassStyle.refractionHeight
-                },
-                refractionAmount = if (liquid) {
-                    TingLiquidGlassStyle.cardRefractionAmount
-                } else {
-                    TingLiquidGlassStyle.refractionAmount
-                },
-                enableVibrancy = liquid,
-                enableLens = liquid && !folded,
-                lensDepthEffect = liquid,
-                lensDispersion = liquid
-            )
         }
         CardStyleEngine.TYPE_GRADIENT -> Modifier.background(Brush.linearGradient(presetColors), shape)
         else -> Modifier.background(
@@ -699,11 +720,18 @@ private fun ComposeNotificationCard(
                 }
                 .then(cardModifier)
                 .then(
-                    // 玻璃类样式的高光边框已由 tingLiquidGlass 绘制，这里只处理普通样式
-                    if (style != CardStyleEngine.TYPE_GLASS && style != CardStyleEngine.TYPE_LIQUID) {
-                        Modifier.border(1.dp, tokens.outlineVariant.copy(alpha = 0.35f), shape)
-                    } else {
-                        Modifier
+                    when {
+                        // 玻璃类样式的高光边框已由 tingLiquidGlass 绘制
+                        style == CardStyleEngine.TYPE_GLASS ||
+                                style == CardStyleEngine.TYPE_LIQUID ->
+                            if (glassSupported) {
+                                Modifier
+                            } else {
+                                // 低版本玻璃回退：补一条白色亮边勾勒玻璃边缘
+                                Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), shape)
+                            }
+
+                        else -> Modifier.border(1.dp, tokens.outlineVariant.copy(alpha = 0.35f), shape)
                     }
                 )
                 .then(
