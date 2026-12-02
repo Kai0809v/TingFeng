@@ -41,34 +41,81 @@
             android:layout_width="match_parent"
             android:layout_height="128dp">
 
-            <!-- 标题块：垂直居中；展开态标题/副标题居中大字（水平平移由代码
-                 驱动），压缩态靠左小字；搜索态时整块隐藏（见 search_input_layout） -->
+            <!-- 标题块：风笺为「overline + 大日期 + 摘要」，流光为「overline + 大标题」，
+                 风眼为紧凑单行；搜索态时整块隐藏（见 search_input_layout） -->
             <LinearLayout
                 android:id="@+id/title_block"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="start|center_vertical"
                 android:orientation="vertical"
-                android:paddingHorizontal="16dp">
+                android:paddingStart="20dp"
+                android:paddingEnd="64dp">
 
                 <TextView
-                    android:id="@+id/bar_title"
+                    android:id="@+id/bar_overline"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="历史通知记录"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="24sp"
+                    android:text="听风 · 通知档案"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="11sp"
+                    android:letterSpacing="0.08"
                     android:textStyle="bold"
                     android:maxLines="1"/>
 
-                <TextView
-                    android:id="@+id/bar_subtitle"
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="随机一言还没做"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="15sp"
-                    android:maxLines="1"/>
+                    android:orientation="horizontal"
+                    android:gravity="bottom"
+                    android:layout_marginTop="2dp">
+
+                    <TextView
+                        android:id="@+id/bar_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="历史通知记录"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="34sp"
+                        android:maxLines="1"/>
+
+                    <TextView
+                        android:id="@+id/bar_weekday"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginBottom="5dp"
+                        android:text="周二"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="13sp"
+                        android:maxLines="1"/>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="2dp">
+
+                    <TextView
+                        android:id="@+id/bar_subtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="今天 · 0 条记录"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="13sp"
+                        android:maxLines="1"/>
+
+                    <TextView
+                        android:id="@+id/service_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="运行中"
+                        android:textSize="11sp"
+                        android:maxLines="1"/>
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 内嵌搜索框：与标题块同层互斥显示（搜索态 GONE/VISIBLE 切换，
@@ -82,15 +129,26 @@
                 android:layout_marginStart="16dp"
                 android:layout_marginEnd="64dp"
                 android:visibility="gone"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+                style="@style/Widget.Material3.TextInputLayout.FilledBox.Dense"
+                app:boxBackgroundColor="?attr/colorSurfaceVariant"
+                app:boxStrokeWidth="0dp"
+                app:boxStrokeWidthFocused="0dp"
+                app:boxCornerRadiusTopStart="24dp"
+                app:boxCornerRadiusTopEnd="24dp"
+                app:boxCornerRadiusBottomStart="24dp"
+                app:boxCornerRadiusBottomEnd="24dp"
+                app:hintEnabled="false"
                 app:startIconDrawable="@drawable/search"
+                app:startIconTint="?attr/colorOnSurfaceVariant"
                 app:endIconMode="clear_text"
-                android:hint="搜索通知...">
+                app:endIconTint="?attr/colorOnSurfaceVariant">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/search_edit_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:hint="搜索通知..."
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
                     android:imeOptions="actionSearch"
                     android:inputType="text"
                     android:maxLines="1"/>

@@ -23,59 +23,15 @@
         android:paddingEnd="16dp"
         android:paddingBottom="16dp">
 
-        <!-- ======================== 使用提示（对话框入口） ======================== -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="1dp"
-            app:cardBackgroundColor="?attr/colorSurface"
-            app:strokeColor="?attr/colorOutlineVariant"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:id="@+id/btn_tips"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:padding="16dp"
-                android:gravity="center_vertical"
-                android:clickable="true"
-                android:foreground="?attr/selectableItemBackground">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/info"
-                    android:layout_marginEnd="16dp"
-                    android:contentDescription="使用提示"
-                    app:tint="?attr/colorOnSurfaceVariant" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="使用提示"
-                    android:textSize="16sp"
-                    android:textColor="?attr/colorOnSurface" />
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/arrow_forward"
-                    app:tint="?attr/colorOnSurfaceVariant" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
         <!-- ======================== 个性化 ======================== -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:layout_marginBottom="8dp"
-            android:text="个性化"
-            android:textSize="14sp"
+            android:text="外观"
+            android:textSize="11sp"
+            android:letterSpacing="0.08"
             android:textStyle="bold"
             android:textColor="?attr/colorPrimary" />
 
@@ -215,9 +171,9 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:valueFrom="0"
-                        android:valueTo="100"
-                        android:stepSize="1"
-                        android:value="100" />
+                        android:valueTo="1"
+                        android:stepSize="0"
+                        android:value="1" />
 
                     <TextView
                         android:layout_width="match_parent"
@@ -395,38 +351,10 @@
                         </HorizontalScrollView>
 
                         <RadioButton
-                            android:id="@+id/rb_card_style_blur"
+                            android:id="@+id/rb_card_style_liquid"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="纯色半透明" />
-
-                        <!-- 纯色半透明滑块：雾度（仅"纯色半透明"选中时展开，
-                             紧跟该选项下方，展开/折叠有过渡动画） -->
-                        <LinearLayout
-                            android:id="@+id/blur_frost_panel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:paddingHorizontal="16dp"
-                            android:visibility="gone">
-
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/blur_frost_slider"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:valueFrom="0"
-                                android:valueTo="100"
-                                android:stepSize="1"
-                                android:value="65" />
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="雾度越高卡片越不透明，越低越清透（透出页面背景）"
-                                android:textSize="12sp"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
+                            android:text="液态玻璃（折射与受光高光）" />
 
                         <RadioButton
                             android:id="@+id/rb_card_style_glass"
@@ -458,7 +386,8 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
                         android:paddingHorizontal="16dp"
-                        android:paddingTop="8dp" />
+                        android:paddingTop="8dp"
+                        android:paddingBottom="16dp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -469,8 +398,9 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:layout_marginBottom="8dp"
-            android:text="高级设置"
-            android:textSize="14sp"
+            android:text="记录"
+            android:textSize="11sp"
+            android:letterSpacing="0.08"
             android:textStyle="bold"
             android:textColor="?attr/colorPrimary" />
 
@@ -694,7 +624,7 @@
                         android:textSize="16sp"
                         android:textColor="?attr/colorOnSurface" />
 
-                    <com.google.android.material.switchmaterial.SwitchMaterial
+                    <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/auto_update_switch"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
@@ -849,7 +779,8 @@
             android:layout_marginTop="24dp"
             android:layout_marginBottom="8dp"
             android:text="关于"
-            android:textSize="14sp"
+            android:textSize="11sp"
+            android:letterSpacing="0.08"
             android:textStyle="bold"
             android:textColor="?attr/colorPrimary" />
 
@@ -866,6 +797,46 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
+
+                <!-- 使用提示（原页首独立卡片移入「关于」分组） -->
+                <LinearLayout
+                    android:id="@+id/btn_tips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:padding="16dp"
+                    android:gravity="center_vertical"
+                    android:clickable="true"
+                    android:foreground="?attr/selectableItemBackground">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:src="@drawable/info"
+                        android:layout_marginEnd="16dp"
+                        android:contentDescription="使用提示"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="使用提示"
+                        android:textSize="16sp"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:src="@drawable/arrow_forward"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="56dp"
+                    android:background="?attr/colorOutlineVariant" />
 
                 <!-- 关于 -->
                 <LinearLayout
@@ -906,6 +877,34 @@
                     android:layout_height="1dp"
                     android:layout_marginStart="56dp"
                     android:background="?attr/colorOutlineVariant" />
+
+                <!-- 版本号：运行时从 BuildConfig 读取 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="56dp"
+                    android:paddingEnd="16dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="16dp"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="版本"
+                        android:textSize="16sp"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <TextView
+                        android:id="@+id/about_version"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0.1.2"
+                        android:textSize="14sp"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -938,9 +937,10 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="设置"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="20sp"
+                android:text="听风"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="11sp"
+                android:letterSpacing="0.08"
                 android:textStyle="bold"
                 android:maxLines="1"/>
 
@@ -948,7 +948,16 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="主题 · 壁纸 · 样式"
+                android:text="设置"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="30sp"
+                android:maxLines="1"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="外观 · 记录 · 关于"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="13sp"
                 android:maxLines="1"/>

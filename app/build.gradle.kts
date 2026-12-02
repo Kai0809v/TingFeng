@@ -1,20 +1,20 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
+    // 不再应用 kotlin-android：AGP 9 内置 Kotlin 已接管 Kotlin 源码编译
     alias(libs.plugins.compose.compiler)
-    id("kotlin-kapt")
+    alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "com.dreamct.tingfeng"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.dreamct.tingfeng"
         minSdk = 24
         targetSdk = 36
         versionCode = 4
-        versionName = "0.1.2"
+        versionName = "0.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         signingConfig = signingConfigs.getByName("debug")
@@ -23,10 +23,8 @@ android {
 
     sourceSets {
         named("main") {
-            res.srcDirs(
-                "src/main/res",
-                "src/main/r-a"
-            )
+            // 新 DSL 用 directories 替代已废弃的 srcDirs
+            res.directories.addAll(listOf("src/main/res", "src/main/r-a"))
         }
     }
 
@@ -51,8 +49,11 @@ android {
         compose = true
     }
     buildToolsVersion = "36.0.0"
-    kotlinOptions {
-        jvmTarget = "11"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
     }
 }
 
@@ -74,6 +75,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
+    implementation(libs.backdrop)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     testImplementation(libs.junit)
     androidTestImplementation(libs.ext.junit)
@@ -82,7 +84,7 @@ dependencies {
     // Room数据库
     val room_version = "2.8.4"
     implementation("androidx.room:room-runtime:$room_version")
-    annotationProcessor("androidx.room:room-compiler:$room_version")
-    implementation("androidx.room:room-ktx:${room_version}") // 添加KTX扩展
-    kapt("androidx.room:room-compiler:$room_version")
+    implementation("androidx.room:room-ktx:${room_version}")
+    // 注解处理用 KSP（kapt 已被 Kotlin 2.4 废弃，KSP 也不需要额外补 kotlin-metadata-jvm）
+    ksp("androidx.room:room-compiler:$room_version")
 }

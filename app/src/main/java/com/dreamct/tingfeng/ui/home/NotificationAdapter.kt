@@ -32,6 +32,7 @@ class NotificationAdapter(
     class ViewHolder(val card: NotificationCardView) : RecyclerView.ViewHolder(card) {
         val appIcon: ImageView = card.appIcon
         val titleText: TextView = card.titleText
+        val metaText: TextView = card.metaText
         val timeText: TextView = card.timeText
         val contentText: TextView = card.contentText
         // val closeButton: ImageView = card.closeButton
@@ -61,6 +62,7 @@ class NotificationAdapter(
             holder.appIcon.setImageDrawable(it)
         } ?: holder.appIcon.setImageResource(R.mipmap.ic_launcher)
 
+        holder.metaText.text = notification.appName
         holder.titleText.text = notification.title
         holder.timeText.text = formatTimestamp(notification.time)
         holder.contentText.text = notification.content
@@ -81,16 +83,18 @@ class NotificationAdapter(
     }
 
     companion object {
-        /** 紧凑时间格式：今天 HH:mm，更早 MM/dd HH:mm */
+        /** 相对时间：今天 HH:mm，昨天 HH:mm，更早 MM/dd HH:mm */
         fun formatTimestamp(timestamp: Long): String {
-            val now = Date()
+            val labelFormat = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
             val date = Date(timestamp)
-            val sameDay = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
-                .format(now) == SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(date)
-            return if (sameDay) {
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
-            } else {
-                SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(date)
+            val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
+            val today = labelFormat.format(Date())
+            val yesterday = labelFormat.format(Date(System.currentTimeMillis() - 24L * 60 * 60 * 1000))
+            val day = labelFormat.format(date)
+            return when (day) {
+                today -> time
+                yesterday -> "昨天 $time"
+                else -> SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(date)
             }
         }
     }

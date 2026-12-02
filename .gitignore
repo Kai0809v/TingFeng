@@ -9,3 +9,9 @@
 .cxx
 local.properties
 LICENSE
+# Kotlin 2.x 构建缓存
+.kotlin/
+# release 构建产物（APK 与 baseline profile）
+app/release/
+# 截图工具临时目录
+.screenshots/

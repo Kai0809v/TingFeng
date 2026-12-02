@@ -1,8 +1,14 @@
 package com.dreamct.tingfeng.ui.home
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.runtime.mutableStateOf
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -11,6 +17,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.os.Build
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -20,6 +27,10 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.doOnPreDraw
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.flowWithLifecycle
@@ -33,8 +44,10 @@ import com.dreamct.tingfeng.data.NotificationLog
 import com.dreamct.tingfeng.databinding.FragmentHomeBinding
 import com.dreamct.tingfeng.service.Ting
 import com.dreamct.tingfeng.service.TingConfig
+import com.dreamct.tingfeng.ui.design.TingHeaderVariant
+import com.dreamct.tingfeng.ui.design.TingStyleSpec
+import com.dreamct.tingfeng.ui.design.TingView
 import com.dreamct.tingfeng.ui.navigation.TopBarAnimatable
-import com.dreamct.tingfeng.ui.theme.TingTheme
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
 import com.dreamct.tingfeng.utilities.applyStatusBarIconAppearance
 import com.dreamct.tingfeng.utilities.hasNotificationAccessPermission
@@ -45,27 +58,22 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class HomeFragment : Fragment(), TopBarAnimatable {
 
-    private companion object {
-        /** 顶栏展开态内容高度（dp）：标题/副标题大字、整体居中 */
-        private const val CONTENT_EXPANDED_DP = 128f
-
-        /** 顶栏压缩态内容高度（dp）：标题/副标题小字靠左，等高 Material 顶栏 */
-        private const val CONTENT_COLLAPSED_DP = 64f
-        private const val TITLE_SP_EXPANDED = 24f
-        private const val TITLE_SP_COLLAPSED = 16f
-        private const val SUBTITLE_SP_EXPANDED = 15f
-        private const val SUBTITLE_SP_COLLAPSED = 12f
-    }
     // ********************** ViewBinding **********************
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
     // ********************** Component **********************
     private lateinit var titleBlock: View
+    private lateinit var barOverline: TextView
     private lateinit var barTitle: TextView
+    private lateinit var barWeekday: TextView
     private lateinit var barSubtitle: TextView
+    private lateinit var serviceStatus: TextView
     private lateinit var btnTest: MaterialButton
     private lateinit var btnUp: MaterialButton
     private lateinit var recyclerView: RecyclerView
@@ -73,6 +81,16 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     private lateinit var viewModel: HomeViewModel
     private lateinit var notificationAdapter: NotificationAdapter
     private lateinit var stackLayoutManager: StackedCardLayoutManager
+    private var composeCardsEnabled = false
+    private var composeCardHost: ComposeView? = null
+    private val composeNotifications = mutableStateOf<List<NotificationLog>>(emptyList())
+    private val composeStyleVersion = mutableIntStateOf(0)
+    private val composeScrollToTop = mutableIntStateOf(0)
+    private val composeListTopInsetPx = mutableIntStateOf(0)
+    // 状态栏高度（窗口坐标系偏移）：Compose 背景按窗口坐标绘制，需要它抵消面板起点
+    private val composeWindowTopPx = mutableIntStateOf(0)
+    private var composeFrontPosition = 0
+    private var composeScrollOffsetPx = 0f
     private lateinit var backCallback: OnBackPressedCallback
 
     // 内嵌搜索态：true = 顶栏显示搜索框、同一列表原地过滤（无页面导航）
@@ -87,6 +105,19 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     // 状态栏高度（systemBars.top，含挖孔），由 WindowInsets 监听器写入；
     // 顶栏融合时卡片需向上延伸这个高度覆盖状态栏区域
     private var statusBarTop = 0
+
+    // 搜索态（供 Compose 空态区分「无数据」与「无搜索结果」）
+    private val composeSearchActive = mutableStateOf(false)
+
+    // 数据库首查是否已返回：false 时列表与顶栏显示载入态，避免闪现「风平浪静」
+    private val dataReady = mutableStateOf(false)
+
+    // 当前界面风格 token（风笺/流光/风眼）：顶栏高度、字号、材质从这里取
+    private lateinit var styleSpec: TingStyleSpec
+    private var headerExpandedDp = 136f
+    private var headerCollapsedDp = 64f
+    private var titleExpandedSp = 34f
+    private var titleCollapsedSp = 20f
 
 
 
@@ -122,13 +153,37 @@ class HomeFragment : Fragment(), TopBarAnimatable {
         viewModel = ViewModelProvider(this, factory)[HomeViewModel::class.java]
 
         // ********************** ViewBinding *****************************************
+        styleSpec = TingStyleSpec.current(requireContext())
+        headerExpandedDp = styleSpec.headerExpandedDp
+        headerCollapsedDp = styleSpec.headerCollapsedDp
+        // 把风格密度回填到 HFConfig，pre-31 的 View 卡片与堆叠参数同源
+        HFConfig.cardCornerRadiusDp = styleSpec.cardCornerDp
+        HFConfig.expandedCardSpacingDp = styleSpec.cardGapDp
+        titleExpandedSp = when (styleSpec.header) {
+            TingHeaderVariant.EDITORIAL -> 34f
+            TingHeaderVariant.GLASS -> 26f
+            TingHeaderVariant.COMPACT -> 22f
+        }
+        titleCollapsedSp = when (styleSpec.header) {
+            TingHeaderVariant.EDITORIAL -> 20f
+            TingHeaderVariant.GLASS -> 18f
+            TingHeaderVariant.COMPACT -> 22f
+        }
+
         titleBlock = binding.titleBlock
+        barOverline = binding.barOverline
         barTitle = binding.barTitle
+        barWeekday = binding.barWeekday
         barSubtitle = binding.barSubtitle
+        serviceStatus = binding.serviceStatus
         recyclerView = binding.cardRecyclerView
         btnTest = binding.test
         btnUp = binding.goUpon
         floatingTopBar = binding.floatingTopBar
+
+        // Backdrop relies on the platform RenderEffect support. Older Android versions
+        // retain the existing RecyclerView + native card renderer below.
+        if (Build.VERSION.SDK_INT >= 31) installComposeCardPanel()
 
         // 卡片样式引擎：把设置页"卡片样式"选择的样式应用到每个通知卡片
         HFConfig.cardStyle = CardStyleEngine
@@ -136,29 +191,17 @@ class HomeFragment : Fragment(), TopBarAnimatable {
 
         // ****************************************************************************
         // 初始化卡片堆栈 LayoutManager（通知面板式 Z 轴遮挡堆叠）
-        stackLayoutManager = StackedCardLayoutManager(requireContext())
-        recyclerView.layoutManager = stackLayoutManager
+        if (!composeCardsEnabled) {
+            stackLayoutManager = StackedCardLayoutManager(requireContext())
+            recyclerView.layoutManager = stackLayoutManager
+            notificationAdapter = NotificationAdapter(onItemClick = { log -> handleCardClick(log) })
+            recyclerView.adapter = notificationAdapter
+            recyclerView.itemAnimator = null
+        }
 
-        notificationAdapter = NotificationAdapter(
-            onItemClick = { log -> handleCardClick(log) }
-            // 关闭按钮已暂时移除，删除逻辑保留备用（恢复时同步恢复 Adapter/CardView 注释）：
-            // onCloseClick = { log -> viewModel.deleteNotification(log) }
-        )
-        // 在 adapter 初始化后设置
-        recyclerView.adapter = notificationAdapter
-
-        // 堆叠重排时禁用默认条目动画，避免闪烁
-        recyclerView.itemAnimator = null
-
-        // 顶栏三段色相渐变（淡化 50%，大面积背景混 colorSurface 防止浓烈染色）：
-        // 必须设在顶栏卡片本体上——卡片负 margin 越界覆盖状态栏区域，而内容容器
-        // topBarContainer 被压缩动画下移了 statusBarTop 且高度只含内容行，渐变放
-        // 它上面会与状态栏区的纯白割裂（另两页渐变载体是含状态栏 padding 的
-        // content，无此问题）；与 Dock 同源，见 TingTheme.hueGradient
-        binding.floatingTopBar.background = TingTheme.hueGradient(
-            requireContext(), dp(24f).toFloat(), horizontal = true, surfaceBlend = 0.5f,
-            stroke = true
-        )
+        // 顶栏材质由界面风格决定：风笺透明融入背景，流光半透明玻璃，风眼实心紧凑栏
+        applyHeaderChrome()
+        updateHeaderContent()
 
         // 顶栏沉浸：滚动时渐显背景并与状态栏融为一体
         setupTopBarImmersion()
@@ -171,22 +214,23 @@ class HomeFragment : Fragment(), TopBarAnimatable {
         )
 
         // 栈顶卡片左右滑动消除（复现通知栏滑走通知的效果）
-        val swipeCallback = NotificationSwipeCallback(
-            layoutManager = stackLayoutManager,
-            getItem = { position -> notificationAdapter.currentList.getOrNull(position) },
-            onDismiss = { log -> viewModel.deleteNotification(log) }
-        )
-        ItemTouchHelper(swipeCallback).attachToRecyclerView(recyclerView)
+        if (!composeCardsEnabled) {
+            val swipeCallback = NotificationSwipeCallback(
+                layoutManager = stackLayoutManager,
+                getItem = { position -> notificationAdapter.currentList.getOrNull(position) },
+                onDismiss = { log -> viewModel.deleteNotification(log) }
+            )
+            ItemTouchHelper(swipeCallback).attachToRecyclerView(recyclerView)
+        }
 
 
 
 
 
 
-        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+        if (!composeCardsEnabled) recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 super.onScrolled(recyclerView, dx, dy)
-
                 val firstVisibleItemPosition = stackLayoutManager.frontCardPosition
 
                 // 逻辑 A：如果用户手动滑回顶部，清除未读计数
@@ -206,6 +250,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                 // if (firstVisibleItemPosition > 0) btnUp.show() else btnUp.hide()
 
                 lastTopPosition = firstVisibleItemPosition
+                composeFrontPosition = firstVisibleItemPosition
             }
         })
 
@@ -216,7 +261,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                 .collectLatest { notifications ->
                     // 在提交数据前，判断是否在浏览旧数据
                     // （堆叠布局中 frontCardPosition 等价于原来的 firstVisibleItemPosition）
-                    val firstVisiblePos = stackLayoutManager.frontCardPosition
+                    val firstVisiblePos = if (composeCardsEnabled) composeFrontPosition else stackLayoutManager.frontCardPosition
 
                     // 如果当前不在顶部（firstVisiblePos > 0），且新数据来了
                     // 注意：这里需要根据具体的 ListAdapter 差异比对逻辑。
@@ -228,7 +273,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                     if (!justExitedSearch && firstVisiblePos > 0 && notifications.isNotEmpty()) {
                         // 这是一个简化逻辑：假设每次 collect 都是因为插入了一条新数据
                         // 严谨的做法是在 Adapter 的 DataObserver 中做，但这里更简单
-                        val previousCount = notificationAdapter.itemCount
+                        val previousCount = if (composeCardsEnabled) composeNotifications.value.size else notificationAdapter.itemCount
                         val newCount = notifications.size
                         if (newCount > previousCount) {
                             val addedCount = newCount - previousCount
@@ -237,16 +282,36 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                     }
                     justExitedSearch = false
 
-                    notificationAdapter.submitList(notifications) {
-                        // 数据更新完成后，如果之前在顶部，保持在顶部（避免被新消息顶下去）
-                        if (firstVisiblePos == 0) {
-                            recyclerView.scrollToPosition(0)
+                    if (composeCardsEnabled) {
+                        composeNotifications.value = notifications
+                    } else {
+                        notificationAdapter.submitList(notifications) {
+                            if (firstVisiblePos == 0) recyclerView.scrollToPosition(0)
                         }
                     }
+                    updateHeaderContent()
 
                     // 搜索空态：有关键词但过滤结果为空
                     updateSearchEmptyState(notifications.isEmpty())
                 }
+        }
+
+        // 数据库首查完成：刷新顶栏摘要（否则冷启动会先显示「0 条」）
+        lifecycleScope.launch {
+            viewModel.ready
+                .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
+                .collect { ready ->
+                    if (dataReady.value == ready) return@collect
+                    dataReady.value = ready
+                    updateHeaderContent()
+                }
+        }
+
+        // 壁纸异步解码完成 / 开关变化：重算顶栏底色（壁纸开启时需保留半透明底）
+        lifecycleScope.launch {
+            AppWallpaperApplier.wallpaperState.collect {
+                if (view != null && statusBarTop > 0) applyTopBarGeometry(topBarProgress)
+            }
         }
 
         // 观察 ViewModel 中的开关状态（服务开关已迁移至设置页）
@@ -258,6 +323,11 @@ class HomeFragment : Fragment(), TopBarAnimatable {
 
         // 智能智能回到顶部
         btnUp.setOnClickListener {
+            if (composeCardsEnabled) {
+                composeScrollToTop.intValue++
+                resetUnreadCount()
+                return@setOnClickListener
+            }
             val firstVisiblePos = stackLayoutManager.frontCardPosition
 
             // 阈值：超过 20 条视为“太远”
@@ -306,6 +376,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     /** 进入搜索态：顶栏标题切换为搜索框，聚焦弹键盘，返回键拦截启用 */
     private fun enterSearchMode() {
         searchMode = true
+        composeSearchActive.value = true
         titleBlock.visibility = View.GONE
         binding.searchInputLayout.visibility = View.VISIBLE
         binding.barSearchButton.setImageResource(R.drawable.close)
@@ -323,6 +394,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     /** 退出搜索态：清空关键词恢复全量列表，顶栏切回标题 */
     private fun exitSearchMode() {
         searchMode = false
+        composeSearchActive.value = false
         backCallback.isEnabled = false
         justExitedSearch = true
         viewModel.setSearchQuery("")
@@ -342,9 +414,87 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     /** 搜索空态：搜索态且有关键词但过滤结果为空时显示提示 */
     private fun updateSearchEmptyState(resultEmpty: Boolean) {
         val b = _binding ?: return
+        // Compose 路径由面板内统一绘制空态，避免 XML 提示叠在 Compose 空态上
+        if (composeCardsEnabled) {
+            b.searchEmptyView.visibility = View.GONE
+            return
+        }
         b.searchEmptyView.visibility =
             if (searchMode && !b.searchEditText.text.isNullOrBlank() && resultEmpty)
                 View.VISIBLE else View.GONE
+    }
+
+    /** Installs the Compose card renderer on API 31+; RecyclerView remains the older API fallback. */
+    private fun installComposeCardPanel() {
+        val parent = recyclerView.parent as? ViewGroup ?: return
+        composeCardsEnabled = true
+        val host = ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, 0, 0, 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        parent.addView(
+            host,
+            parent.indexOfChild(recyclerView),
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        composeCardHost = host
+        // 列表起点固定为「展开态顶栏底部 + 8dp 呼吸」，不跟随顶栏压缩高度变化：
+        // 旧实现监听顶栏 layout 实时回写 inset，滚动压缩时整个卡片列表会被带着上移。
+        // 顶栏与 Compose 宿主同属 fragment 根布局，顶栏底边在父坐标中恒等于内容高度。
+        composeListTopInsetPx.intValue = dp(headerExpandedDp + 8f).toInt()
+        recyclerView.visibility = View.GONE
+        host.setContent {
+            ComposeNotificationPanel(
+                notifications = composeNotifications.value,
+                scrollToTopRequest = composeScrollToTop.intValue,
+                styleVersion = composeStyleVersion.intValue,
+                topInsetPx = composeListTopInsetPx.intValue,
+                windowTopOffsetPx = composeWindowTopPx.intValue,
+                windowHeightPx = resources.displayMetrics.heightPixels,
+                emptyState = when {
+                    composeNotifications.value.isNotEmpty() -> HomeEmptyState.NONE
+                    !dataReady.value -> HomeEmptyState.NONE
+                    composeSearchActive.value &&
+                            !binding.searchEditText.text.isNullOrBlank() -> HomeEmptyState.NO_RESULTS
+                    else -> HomeEmptyState.NO_DATA
+                },
+                emptyActionLabel = if (hasNotificationAccessPermission(requireContext())) {
+                    "去设置开启服务"
+                } else {
+                    "开启通知使用权"
+                },
+                onEmptyAction = {
+                    if (!hasNotificationAccessPermission(requireContext())) {
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
+                    } else {
+                        (activity as? MainActivity)?.openSettingsTab()
+                    }
+                },
+                onOpen = ::handleCardClick,
+                onDismiss = { viewModel.deleteNotification(it) },
+                onScroll = { front, offset ->
+                    composeFrontPosition = front
+                    composeScrollOffsetPx = offset
+                    onNotificationListScrolled(front, offset)
+                    updateTopBarImmersive()
+                }
+            )
+        }
+    }
+
+    private fun onNotificationListScrolled(firstPosition: Int, offsetPx: Float) {
+        if (firstPosition == 0) {
+            resetUnreadCount()
+        } else if (unreadCount > 0 && firstPosition < lastTopPosition) {
+            updateUnreadCount(unreadCount - (lastTopPosition - firstPosition))
+        }
+        lastTopPosition = firstPosition
+        if (composeCardsEnabled) composeScrollOffsetPx = offsetPx
     }
 
     // ------------------------- 顶栏沉浸（滚动渐显 + 与状态栏融合） -------------------------
@@ -372,7 +522,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
             ViewCompat.getRootWindowInsets(it)?.let(::applyInsets)
             ViewCompat.requestApplyInsets(it)
         }
-        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+        if (!composeCardsEnabled) recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 updateTopBarImmersive()
             }
@@ -397,16 +547,19 @@ class HomeFragment : Fragment(), TopBarAnimatable {
             rootGroup.clipToPadding = false
         }
         // 布局几何就绪后立即应用顶栏初始几何，避免首帧使用 XML 回退值
-        binding.root.doOnLayout { applyTopBarGeometry(topBarProgress.coerceIn(0f, 1f)) }
+        binding.root.doOnLayout {
+            applyTopBarGeometry(topBarProgress.coerceIn(0f, 1f))
+        }
     }
 
     /** insets 就绪：记录状态栏高度，并同步列表顶部留白与顶栏几何 */
     private fun applyInsets(insets: WindowInsetsCompat) {
         statusBarTop = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+        composeWindowTopPx.intValue = statusBarTop
         // 列表内容避开展开态顶栏（状态栏 + 16dp 间距 + 展开高度 + 8dp 呼吸）
         recyclerView.setPadding(
             recyclerView.paddingLeft,
-            (statusBarTop + dp(16f) + dp(CONTENT_EXPANDED_DP) + dp(8f)).toInt(),
+            (statusBarTop + dp(headerExpandedDp) + dp(8f)).toInt(),
             recyclerView.paddingRight,
             recyclerView.paddingBottom
         )
@@ -427,37 +580,52 @@ class HomeFragment : Fragment(), TopBarAnimatable {
      */
     private fun applyTopBarGeometry(progress: Float) {
         val lp = floatingTopBar.layoutParams as ViewGroup.MarginLayoutParams
-        lp.leftMargin = 0
-        lp.rightMargin = 0
+        val inset = if (styleSpec.header == TingHeaderVariant.GLASS) dp(12f).toInt() else 0
+        lp.leftMargin = inset
+        lp.rightMargin = inset
         // 顶栏常驻覆盖状态栏：卡片顶边钉在屏幕最顶端（负边距越出 fragment 上边界）
         lp.topMargin = -statusBarTop
         floatingTopBar.layoutParams = lp
 
         // 搜索按钮钉在内容行顶部（相对内容行 12dp）：位置不随压缩变化，
         // 且始终在状态栏触摸区之外（落在状态栏区域内会被状态栏窗口拦截点击）。
-        // 注意按钮的参照系是 topBarContainer（其顶部已在状态栏高度处），
-        // 这里不能再叠加 statusBarTop，否则双重偏移
         val btnLp = binding.barSearchButton.layoutParams as ViewGroup.MarginLayoutParams
         btnLp.topMargin = dp(12f).toInt()
         binding.barSearchButton.layoutParams = btnLp
 
         // 内容高度：展开 → 压缩；容器下移抵消卡片上移，内容行钉在状态栏之下
-        val contentH = lerpDp(CONTENT_EXPANDED_DP, CONTENT_COLLAPSED_DP, progress)
+        val contentH = lerpDp(headerExpandedDp, headerCollapsedDp, progress)
         val containerLp = binding.topBarContainer.layoutParams as ViewGroup.MarginLayoutParams
         containerLp.topMargin = statusBarTop
         containerLp.height = contentH
         binding.topBarContainer.layoutParams = containerLp
 
-        // 字号：大 → 小（展开态空间充裕，压缩态紧凑）
-        barTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, lerpSp(TITLE_SP_EXPANDED, TITLE_SP_COLLAPSED, progress))
-        barSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, lerpSp(SUBTITLE_SP_EXPANDED, SUBTITLE_SP_COLLAPSED, progress))
+        // 字号与透明度：展开态大字 + 完整 overline/日期，压缩态紧凑
+        barTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, lerpSp(titleExpandedSp, titleCollapsedSp, progress))
+        barSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, lerpSp(13f, 12f, progress))
+        barOverline.alpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
+        barWeekday.alpha = 1f - progress
 
-        // 水平对齐：展开居中 → 压缩靠左。本帧先按当前宽度估算，
-        // 布局完成后（post）再用新鲜宽度重算——滚动停止后不再有几何调用，
-        // 若只用滞后宽度，静止的顶栏会残留旧宽度算出的平移（标题溢出）
-        val remain = 1f - progress
-        applyBarTextAlignment(remain)
-        titleBlock.post { if (_binding != null) applyBarTextAlignment(remain) }
+        // 风笺顶栏：静止时完全透明融入背景；只要开始上滑就快速铺上 surface。
+        // 前 22% 进度（约 16dp 滚动）内完成不透明度过渡，避免卡片从半透明标题
+        // 下方穿过时与日期/摘要文字重叠。
+        if (styleSpec.header == TingHeaderVariant.EDITORIAL) {
+            val surface = TingView.surface(requireContext())
+            // 壁纸开启时顶栏保留一层半透明底，避免日期/摘要压在复杂图片上不可读
+            val base = if (AppWallpaperApplier.currentWallpaperBitmap() != null) 0.72f else 0f
+            val chrome = base + (1f - base) * (progress / 0.18f).coerceIn(0f, 1f)
+            // 滚动后完全不透明：列表会一直滑到顶栏背后，留 3% 透光仍会看到文字残影
+            val alpha = (chrome * 255f).toInt()
+            binding.floatingTopBar.setCardBackgroundColor(
+                Color.argb(alpha, Color.red(surface), Color.green(surface), Color.blue(surface))
+            )
+            val outline = TingView.outlineVariant(requireContext())
+            binding.floatingTopBar.strokeWidth = if (chrome > 0.02f) dp(1f).toInt() else 0
+            binding.floatingTopBar.strokeColor = Color.argb(
+                (chrome * 0.55f * 255f).toInt(),
+                Color.red(outline), Color.green(outline), Color.blue(outline)
+            )
+        }
     }
 
     /** dp 线性插值 */
@@ -468,27 +636,33 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     private fun lerpSp(from: Float, to: Float, progress: Float): Float =
         from + (to - from) * progress
 
-    /**
-     * 标题/副标题水平对齐：展开态居中（translationX 补偿）→ 压缩态靠左（0）。
-     * 宽度取视图自身 width（wrap_content = 文本实际宽），布局完成后始终有效；
-     * GONE 期间（搜索态）跳过，避免用 0 宽度算出错误平移污染恢复后的位置。
-     */
-    private fun applyBarTextAlignment(remain: Float) {
-        if (titleBlock.visibility != View.VISIBLE) return
-        val usable = binding.topBarContainer.width - dp(32f)  // 容器宽 - 两侧 16dp padding
-        if (usable <= 0) return
-        barTitle.translationX = ((usable - barTitle.width) / 2f).coerceAtLeast(0f) * remain
-        barSubtitle.translationX = ((usable - barSubtitle.width) / 2f).coerceAtLeast(0f) * remain
-    }
-
     /** 按当前滚动偏移更新顶栏压缩进度（0 = 展开态，1 = 压缩态） */
     private fun updateTopBarImmersive() {
-        val progress = (recyclerView.computeVerticalScrollOffset() / dp(96f))
-            .coerceIn(0f, 1f)
+        val offset = if (composeCardsEnabled) composeScrollOffsetPx else recyclerView.computeVerticalScrollOffset().toFloat()
+        // 回到顶部按钮只在离开列表顶部后出现，避免静止时遮挡内容
+        updateFloatingToolbarVisibility(offset > dp(8f))
+        val range = dp((headerExpandedDp - headerCollapsedDp).coerceAtLeast(1f))
+        val progress = (offset / range).coerceIn(0f, 1f)
         if (progress == topBarProgress) return
         topBarProgress = progress
         // 顶栏压缩过渡（高度、字号、对齐）
         applyTopBarGeometry(progress)
+    }
+
+    /** 回到顶部按钮的淡入/淡出（GONE 时不参与触摸与无障碍树） */
+    private fun updateFloatingToolbarVisibility(scrolled: Boolean) {
+        val toolbar = binding.floatingToolbar
+        val targetAlpha = if (scrolled) 1f else 0f
+        if (toolbar.alpha == targetAlpha) return
+        toolbar.animate().cancel()
+        if (scrolled) toolbar.visibility = View.VISIBLE
+        toolbar.animate()
+            .alpha(targetAlpha)
+            .setDuration(160L)
+            .withEndAction {
+                if (!scrolled) toolbar.visibility = View.GONE
+            }
+            .start()
     }
 
     // ------------------------- 顶栏入场动画（Dock 切页过渡） -------------------------
@@ -527,6 +701,10 @@ class HomeFragment : Fragment(), TopBarAnimatable {
      * 部分卡片停留在旧样式。
      */
     fun refreshCardStyles() {
+        if (composeCardsEnabled) {
+            composeStyleVersion.intValue++
+            return
+        }
         val root = _binding?.root ?: return
         CardStyleEngine.refreshAttachedCards(root)
         if (notificationAdapter.itemCount > 0) {
@@ -539,23 +717,25 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     }
 
     private fun showNotificationDetail(log: NotificationLog) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(log.appName)
-            .setMessage("${log.title}\n - ${log.content}")
-            .setPositiveButton("关闭", null)
-            .show()
+        NotificationDetailSheet.show(requireContext(), log) {
+            viewModel.deleteNotification(it)
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        // 从设置页返回时刷新服务状态徽标（与设置页"服务监控"开关联动）
-        updateServiceStatusBadge()
+        // 从设置页返回时刷新服务状态与记录数（与设置页"服务监控"开关联动）
+        updateHeaderContent()
         // 从设置页等页面返回时恢复状态栏图标外观（按顶栏色自适应，
         // 覆盖其他页面对窗口状态栏外观的临时改动）
         if (_binding != null) {
             AppWallpaperApplier.applyConfigured(requireActivity(), Runnable {
-                val contentRoot = requireActivity().findViewById<View>(android.R.id.content)
-                if (contentRoot != null) CardStyleEngine.refreshAttachedCards(contentRoot)
+                if (composeCardsEnabled) {
+                    composeStyleVersion.intValue++
+                } else {
+                    val contentRoot = requireActivity().findViewById<View>(android.R.id.content)
+                    if (contentRoot != null) CardStyleEngine.refreshAttachedCards(contentRoot)
+                }
             })
             applyStatusBarIconAppearance(
                 requireActivity().window,
@@ -567,30 +747,120 @@ class HomeFragment : Fragment(), TopBarAnimatable {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        composeCardHost = null
         _binding = null
     }
 
+    /** 顶栏材质：风笺透明融入背景，流光半透明玻璃，风眼实心紧凑栏。 */
+    private fun applyHeaderChrome() {
+        val card = _binding?.floatingTopBar ?: return
+        val context = requireContext()
+        when (styleSpec.header) {
+            TingHeaderVariant.EDITORIAL -> {
+                card.setCardBackgroundColor(Color.TRANSPARENT)
+                card.strokeWidth = 0
+                card.radius = 0f
+                card.cardElevation = 0f
+            }
+
+            TingHeaderVariant.GLASS -> {
+                val surface = TingView.surface(context)
+                card.setCardBackgroundColor(
+                    Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
+                )
+                card.radius = dp(26f)
+                card.strokeWidth = dp(1f).toInt()
+                card.strokeColor = Color.argb(0x59, 255, 255, 255)
+                card.cardElevation = dp(5f)
+            }
+
+            TingHeaderVariant.COMPACT -> {
+                card.setCardBackgroundColor(TingView.surface(context))
+                card.strokeWidth = 0
+                card.radius = 0f
+                card.cardElevation = 0f
+            }
+        }
+        card.setContentPadding(0, 0, 0, 0)
+    }
+
+    /** 按界面风格填充顶栏文案：风笺大日期、流光「通知档案」、风眼紧凑标题。 */
+    private fun updateHeaderContent() {
+        val b = _binding ?: return
+        val context = requireContext()
+        val now = Date()
+        val date = SimpleDateFormat("M月d日", Locale.CHINA).format(now)
+        val weekday = SimpleDateFormat("E", Locale.CHINA).format(now)
+        val total = when {
+            composeCardsEnabled -> composeNotifications.value.size
+            ::notificationAdapter.isInitialized -> notificationAdapter.itemCount
+            else -> 0
+        }
+
+        b.barOverline.text = when (styleSpec.header) {
+            TingHeaderVariant.EDITORIAL -> "听风 · 通知档案"
+            TingHeaderVariant.GLASS -> "听风"
+            TingHeaderVariant.COMPACT -> ""
+        }
+        b.barOverline.visibility =
+            if (styleSpec.header == TingHeaderVariant.COMPACT) View.GONE else View.VISIBLE
+        b.barOverline.setTextColor(TingView.primary(context))
+        b.barOverline.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+        val loading = !dataReady.value
+        if (styleSpec.header == TingHeaderVariant.EDITORIAL) {
+            b.barTitle.text = date
+            b.barWeekday.text = weekday
+            b.barWeekday.visibility = View.VISIBLE
+            b.barSubtitle.text = if (loading) "正在载入记录…" else "今天 · $total 条记录"
+            b.barTitle.typeface = Typeface.create("serif", Typeface.NORMAL)
+        } else {
+            b.barTitle.text = "通知档案"
+            b.barWeekday.visibility = View.GONE
+            b.barSubtitle.text = when {
+                loading -> "正在载入记录…"
+                styleSpec.header == TingHeaderVariant.GLASS -> "$date · $weekday · $total 条"
+                else -> "今天 · $total 条"
+            }
+            b.barTitle.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+        b.barSubtitle.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        updateServiceStatusBadge()
+    }
+
     /**
-     * 顶栏"历史通知记录"旁的服务运行状态文本（🟢 运行中 / 🔴 未运行）。
-     * 判定与设置页"服务监控"开关完全一致：通知访问权限 + 服务连接（[Ting.isConnected]）。
-     * 实现为标题内联 span（紧随标题、自动跟随布局），状态部分缩小字号。
+     * 服务运行状态胶囊：判定与设置页「服务监控」一致（权限 + 连接 + 未手动暂停）。
+     * 未运行时点击直接切到设置页，把被动徽标变成可操作入口。
      */
     private fun updateServiceStatusBadge() {
         val b = _binding ?: return
-        // 判定与设置页"服务监控"开关一致：权限 + 连接 + 未被手动暂停（持久化）
+        val dark = TingView.isDark(requireContext())
         val running = hasNotificationAccessPermission(requireContext()) && Ting.isConnected &&
                 !TingConfig.servicePaused(requireContext())
-        val title = "历史通知记录"
-        val status = if (running) "🟢 运行中" else "🔴 未运行"
-        val separator = "   "
-        val text = SpannableString("$title$separator$status")
-        text.setSpan(
-            RelativeSizeSpan(0.62f),
-            title.length + separator.length,
-            text.length,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        val textColor = when {
+            running && dark -> 0xFF7ADFA0.toInt()
+            running -> 0xFF1B7F3B.toInt()
+            dark -> 0xFFFFB4AB.toInt()
+            else -> 0xFFBA1A1A.toInt()
+        }
+        val bg = GradientDrawable().apply {
+            cornerRadius = dp(20f)
+            setColor(Color.argb(0x24, Color.red(textColor), Color.green(textColor), Color.blue(textColor)))
+            setStroke(
+                dp(1f).toInt().coerceAtLeast(1),
+                Color.argb(0x3D, Color.red(textColor), Color.green(textColor), Color.blue(textColor))
+            )
+        }
+        b.serviceStatus.text = if (running) "运行中" else "未运行 · 去开启"
+        b.serviceStatus.setTextColor(textColor)
+        b.serviceStatus.background = bg
+        b.serviceStatus.setPadding(
+            dp(8f).toInt(), dp(2f).toInt(), dp(8f).toInt(), dp(2f).toInt()
         )
-        b.barTitle.text = text
+        b.serviceStatus.isClickable = !running
+        b.serviceStatus.setOnClickListener {
+            if (!running) (activity as? MainActivity)?.openSettingsTab()
+        }
     }
 
     private fun insertTestNotification() {

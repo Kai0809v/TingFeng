@@ -13,7 +13,6 @@ object TingConfig {
     private const val KEY_APP_WALLPAPER_URI = "app_wallpaper_uri"
     private const val KEY_CARD_STYLE_TYPE = "card_style_type"
     private const val KEY_CARD_GRADIENT_ID = "card_gradient_id"
-    private const val KEY_CARD_BLUR_FROST = "card_blur_frost"
     private const val KEY_CARD_LIQUID_GLOSS = "card_liquid_gloss"
     private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
     private const val KEY_BLOCKED_KEYWORDS = "blocked_keywords"
@@ -106,7 +105,7 @@ object TingConfig {
 
     // ------------------------- 卡片样式（通知卡片个性化） -------------------------
 
-    /** 卡片样式类型：dynamic / gradient / blur / liquid / custom */
+    /** 卡片样式类型：dynamic / gradient / liquid / glass / custom */
     @JvmStatic
     fun setCardStyleType(context: Context, value: String) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -117,8 +116,10 @@ object TingConfig {
 
     @JvmStatic
     fun cardStyleType(context: Context): String {
-        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(KEY_CARD_STYLE_TYPE, "dynamic") ?: "dynamic"
+        // 兼容旧版本持久化的「纯色半透明」（blur）：该样式已由液态玻璃取代
+        return if (raw == "blur") "liquid" else raw
     }
 
     /** 渐变配色预设 id（cardStyleType == "gradient" 时生效） */
@@ -134,21 +135,6 @@ object TingConfig {
     fun cardGradientId(context: Context): String {
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(KEY_CARD_GRADIENT_ID, "dawn") ?: "dawn"
-    }
-
-    /** 纯色半透明雾度（0~1）：0 = 清透，1 = 重雾度（cardStyleType == "blur" 时生效） */
-    @JvmStatic
-    fun setCardBlurFrost(context: Context, value: Float) {
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit {
-                putFloat(KEY_CARD_BLUR_FROST, value.coerceIn(0f, 1f))
-            }
-    }
-
-    @JvmStatic
-    fun cardBlurFrost(context: Context): Float {
-        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getFloat(KEY_CARD_BLUR_FROST, 0.65f).coerceIn(0f, 1f)
     }
 
     // ------------------------- 通知过滤 -------------------------

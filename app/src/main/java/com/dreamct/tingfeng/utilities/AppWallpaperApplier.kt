@@ -21,6 +21,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.dreamct.tingfeng.service.TingConfig
+import com.dreamct.tingfeng.ui.background.TingBackgroundDrawable
 import java.lang.ref.WeakReference
 import java.lang.Runnable
 import java.util.concurrent.Executors
@@ -48,6 +49,20 @@ object AppWallpaperApplier {
 
     @Volatile
     private var activeAsset: WallpaperAsset? = null
+
+    private val _wallpaperState = kotlinx.coroutines.flow.MutableStateFlow<Bitmap?>(null)
+
+    /** 壁纸位图的响应式状态：异步解码完成后 Compose backdrop 会立即重绘。 */
+    val wallpaperState: kotlinx.coroutines.flow.StateFlow<Bitmap?> = _wallpaperState
+
+    private fun setActiveAsset(asset: WallpaperAsset?) {
+        activeAsset = asset
+        _wallpaperState.value = asset?.image
+    }
+
+    /** Current app wallpaper for Compose backdrop rendering; null when no app image is active. */
+    @JvmStatic
+    fun currentWallpaperBitmap(): Bitmap? = activeAsset?.image
 
     @Volatile
     private var activeHost: WeakReference<View>? = null
@@ -77,9 +92,9 @@ object AppWallpaperApplier {
             pendingCallbacks.clear()
             pendingActivity = null
             pendingHost = null
-            activeAsset = null
+            setActiveAsset(null)
             activeHost = null
-            host.background = ColorDrawable(themeBackground(activity))
+            host.background = TingBackgroundDrawable(activity)
             onApplied?.run()
             return
         }
@@ -105,7 +120,7 @@ object AppWallpaperApplier {
                 pendingActivity = null
                 pendingHost = null
                 activeHost = WeakReference(host)
-                host.background = WallpaperImageDrawable(cached.image, appBaseColor, TingConfig.wallpaperAlpha(activity))
+                host.background = TingBackgroundDrawable(activity)
                 onApplied?.run()
             } else if (pendingKey == key) {
                 pendingActivity = WeakReference(activity)
@@ -119,9 +134,9 @@ object AppWallpaperApplier {
                 pendingHost = WeakReference(host)
                 if (onApplied != null) pendingCallbacks += onApplied
                 // Hide the system wallpaper immediately while the selected image is decoded.
-                activeAsset = null
+                setActiveAsset(null)
                 activeHost = null
-                host.background = ColorDrawable(appBaseColor)
+                host.background = TingBackgroundDrawable(activity)
                 worker.execute {
                     val loaded = runCatching {
                         loadAsset(activity.applicationContext, Uri.parse(uriText), key, appBaseColor)
@@ -145,18 +160,14 @@ object AppWallpaperApplier {
                         pendingActivity = null
                         pendingHost = null
                         if (loaded == null) {
-                            activeAsset = null
+                            setActiveAsset(null)
                             activeHost = null
                             TingConfig.setAppWallpaperEnabled(targetActivity, false)
-                            targetHost.background = ColorDrawable(themeBackground(targetActivity))
+                            targetHost.background = TingBackgroundDrawable(targetActivity)
                         } else {
-                            activeAsset = loaded
+                            setActiveAsset(loaded)
                             activeHost = WeakReference(targetHost)
-                            targetHost.background = WallpaperImageDrawable(
-                                loaded.image,
-                                themeBackground(targetActivity),
-                                TingConfig.wallpaperAlpha(targetActivity)
-                            )
+                            targetHost.background = TingBackgroundDrawable(targetActivity)
                         }
                         callbacks.forEach { it.run() }
                     }

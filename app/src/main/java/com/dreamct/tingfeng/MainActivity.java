@@ -3,9 +3,11 @@ package com.dreamct.tingfeng;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
@@ -38,6 +40,13 @@ public class MainActivity extends AppCompatActivity {
     // 冷启动回调不会到达本 callback；部分设备还会补发初始位置的回调，
     // 因此不能用「首次回调跳过」标志，必须按位置变化判断）
     private int lastSelectedTopBarPage = MainPagerAdapter.POSITION_HOME;
+
+    /** 供主页顶栏「未运行 · 去开启」等入口直接切到设置页 */
+    public void openSettingsTab() {
+        if (binding != null) {
+            binding.mainPager.setCurrentItem(MainPagerAdapter.POSITION_SETTINGS, true);
+        }
+    }
 
     // 切页后新页视图尚未创建（懒加载首切）时挂起的待播动画页位置（-1 = 无）
     private int pendingTopBarEntrance = -1;
@@ -72,6 +81,15 @@ public class MainActivity extends AppCompatActivity {
         // （utilities.SystemBars.applyStatusBarIconAppearance），暗色主题下
         // 顶栏为深色 colorSurface → 浅色图标，避免黑底黑图标不可见。
         EdgeToEdge.enable(this, SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT));
+        // 系统栏完全交给应用自绘：状态栏/导航栏透明，并关闭系统在透明系统栏后追加的
+        // 对比度遮罩（否则手势条区域的壁纸会被一层灰白遮罩盖住，状态栏也会出现色带）。
+        Window window = getWindow();
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
 
         binding = ActivityMainBinding.inflate(getLayoutInflater());//绑定布局
         setContentView(binding.getRoot());

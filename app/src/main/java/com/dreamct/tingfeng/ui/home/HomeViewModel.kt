@@ -18,14 +18,24 @@ class HomeViewModel(private val notifyDao: NotifyDao) : ViewModel() {
     private val _searchQuery = MutableStateFlow("")
 
     // 2. 从数据库获取原始的、完整的通知列表 Flow。
-    //    使用 stateIn 将其转换为 "热" 的 StateFlow，以便在多个观察者之间共享，并避免重复查询。
-    private val allNotifications: StateFlow<List<NotificationLog>> = notifyDao.getAllLogs().stateIn(
-        scope = viewModelScope,
-        // 当有订阅者时开始，5秒后如果没有订阅者则停止
-        started = SharingStarted.WhileSubscribed(5000L),
-        // 初始值为空列表
-        initialValue = emptyList()
-    )
+    //    手动收集到 MutableStateFlow：既能在多个观察者之间共享，又能用 ready
+    //    区分「数据库首查尚未返回」与「确实没有记录」，避免冷启动闪现空态。
+    private val _allNotifications = MutableStateFlow<List<NotificationLog>>(emptyList())
+    private val allNotifications: StateFlow<List<NotificationLog>> = _allNotifications.asStateFlow()
+
+    private val _ready = MutableStateFlow(false)
+
+    /** 数据库首次查询是否已返回（false 时界面应显示载入态而不是空态） */
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            notifyDao.getAllLogs().collect { list ->
+                _allNotifications.value = list
+                _ready.value = true
+            }
+        }
+    }
 
     // 3. (核心) 结合搜索词和完整列表，生成过滤后的列表 StateFlow
     val filteredNotifications: StateFlow<List<NotificationLog>> =

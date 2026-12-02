@@ -15,13 +15,14 @@ import com.dreamct.tingfeng.service.TingConfig
 
 /**
  * 通知卡片样式引擎：实现 [HFConfig.NotificationCardStyle] 预留的样式钩子，
- * 把设置页"卡片样式"中保存的配置（[TingConfig]）应用到每个通知卡片。
+ * 把设置页"卡片样式"中保存的配置（[TingConfig]）应用到旧版 View 卡片回退。
+ * API 31+ 的主页卡片由 [ComposeNotificationPanel] 读取同一份配置并绘制。
  *
  * 样式类型（与设置页单选项一一对应）：
  *  - [TYPE_DYNAMIC]  动态颜色：跟随系统主题的三段色相柔和渐变 + 左上高光；
  *  - [TYPE_GRADIENT] 渐变配色：[GRADIENT_PRESETS] 中的预设（设置页以扇形色卡展示）；
- *  - [TYPE_BLUR]     纯色半透明：可调半透明雾白叠层（雾度由设置页滑块控制）；
- *  - [TYPE_GLASS]    毛玻璃：半透明冷白玻璃板 + 高光斜带 + 白色亮边；
+ *  - [TYPE_LIQUID]   液态玻璃：Compose Backdrop 的折射 + 受光高光，View 版本回退为清透冷白玻璃表面；
+ *  - [TYPE_GLASS]    毛玻璃：Compose Backdrop 负责实时采样与模糊，View 版本回退为半透明玻璃表面；
  *  - [TYPE_CUSTOM]   用户自定义图片（上传指定规格图片）——占位，功能后续开发，
  *                    当前回退为动态颜色。
  *
@@ -35,7 +36,7 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
     // ---- 样式类型常量（与 TingConfig 存储值一致） ----
     const val TYPE_DYNAMIC = "dynamic"
     const val TYPE_GRADIENT = "gradient"
-    const val TYPE_BLUR = "blur"
+    const val TYPE_LIQUID = "liquid"
     const val TYPE_GLASS = "glass"
     const val TYPE_CUSTOM = "custom"
 
@@ -75,7 +76,7 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
     /** 按当前持久化配置应用卡片样式 */
     fun applyStyle(card: NotificationCardView) {
         when (TingConfig.cardStyleType(card.context)) {
-            TYPE_BLUR -> applyBlur(card)
+            TYPE_LIQUID -> applyLiquidGlass(card)
             TYPE_GLASS -> applyGlass(card)
             TYPE_GRADIENT ->
                 applyGradientColors(card, findPreset(TingConfig.cardGradientId(card.context)).colors)
@@ -113,24 +114,18 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
         setTextColors(card, light = light)
     }
 
-    /**
-     * 毛玻璃：磨砂面板 + 左上高光斜带 + 1dp 亮边。
-     * 不做实时模糊（RenderEffect 方案在转场中卡顿、软件画布崩溃，已废弃）。
-     * 堆叠卡片背后还有别的卡片，面板一旦透明，下层卡片的标题/正文就会透上来
-     * 干扰阅读（实测半透明时非常明显），因此面板改为不透明磨砂——玻璃质感
-     * 由冷色渐变、受光高光与白色亮边承担，而不是靠透出背景。
-     */
+    /** View-host fallback surface. Compose cards provide the actual backdrop blur. */
     private fun applyGlass(card: NotificationCardView) {
         val dark = isNightMode(card.context)
-        // 不透明磨砂：亮色冷白、暗色深灰，上亮下暗形成轻微厚度感
+        // Keep this layer translucent so the Compose backdrop sampled underneath remains visible.
         val colors = if (dark) intArrayOf(
-            0xFF262A2F.toInt(),
-            0xFF21252A.toInt(),
-            0xFF1B1F24.toInt()
+            0xC9262A2F.toInt(),
+            0xC921252A.toInt(),
+            0xC91B1F24.toInt()
         ) else intArrayOf(
-            0xFFFFFFFF.toInt(),
-            0xFFF7FAFD.toInt(),
-            0xFFEDF3F8.toInt()
+            0xCFFFFFFF.toInt(),
+            0xC9F7FAFD.toInt(),
+            0xC9EDF3F8.toInt()
         )
         card.setCardBackgroundColor(Color.TRANSPARENT)
         applyLayeredFill(
@@ -159,25 +154,27 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
     }
 
     /**
-     * 纯色半透明：白色雾度渐变，无轮廓。
-     * 雾度（透明程度）由设置页滑块控制（[TingConfig.cardBlurFrost]）：
-     * 越高雾度越重、越不透明，越低越清透（透出更多页面背景）。
+     * 液态玻璃（View 回退实现）：真实折射/模糊由 API 31+ 的 Compose 卡片提供，
+     * 这里用低不透明度冷白渐变 + 强受光高光 + 白色亮边近似清透的玻璃质感。
      */
-    private fun applyBlur(card: NotificationCardView) {
-        card.setCardBackgroundColor(Color.TRANSPARENT)
-        val frost = TingConfig.cardBlurFrost(card.context).coerceIn(0f, 1f)
-        // 雾度：清透（低 alpha 白）→ 重雾度（接近不透明白）
-        val topAlpha = 0x38 + ((0xB8 - 0x38) * frost).toInt()
-        val bottomAlpha = 0x30 + ((0xA0 - 0x30) * frost).toInt()
-        card.styleContainer.background = buildDrawable(
-            card,
-            intArrayOf(
-                setAlpha(0xFFFFFF, topAlpha),
-                setAlpha(0xF2F5F9, bottomAlpha) // 高雾度时轻微冷灰，质感更柔和
-            ),
-            strokeColor = 0 // 不描边（用户要求去掉卡片轮廓）
+    private fun applyLiquidGlass(card: NotificationCardView) {
+        val dark = isNightMode(card.context)
+        val colors = if (dark) intArrayOf(
+            0x5A262C34,
+            0x4821262C,
+            0x3620252B
+        ) else intArrayOf(
+            0x66FFFFFF,
+            0x52FDFEFF,
+            0x3DF2F7FC
         )
-        setTextColors(card, light = false)
+        card.setCardBackgroundColor(Color.TRANSPARENT)
+        applyLayeredFill(
+            card, colors,
+            sheenAlpha = if (dark) 0x26 else 0x5A, // 液态玻璃的受光面对比更明显
+            edgeAlpha = if (dark) 0x4A else 0xA0   // 白色亮边勾勒玻璃边缘
+        )
+        setTextColors(card, light = dark)
     }
 
     /** 把当前样式重新应用到视图树中所有已附加的通知卡片（样式配置变更后调用）。 */
@@ -247,6 +244,7 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
         if (light) {
             card.titleText.setTextColor(Color.WHITE)
             card.contentText.setTextColor(0xF0FFFFFF.toInt())
+            card.metaText.setTextColor(0xB3FFFFFF.toInt())
             card.timeText.setTextColor(0xB3FFFFFF.toInt())
             if (shadow) {
                 card.titleText.setShadowLayer(2f, 0f, 1f, 0x66000000.toInt())
@@ -257,6 +255,7 @@ object CardStyleEngine : HFConfig.NotificationCardStyle {
             card.titleText.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             card.titleText.setTextColor(0xDE1B1B1F.toInt())
             card.contentText.setTextColor(0xE61B1B1F.toInt())
+            card.metaText.setTextColor(0x611B1B1F.toInt())
             card.timeText.setTextColor(0x611B1B1F.toInt())
         }
     }

@@ -6,7 +6,7 @@
 ## 0. 目标与范围
 
 - 为**悬浮工具栏（Dock）**实现真实液态玻璃效果（背景折射 + 高光 + 色差），作为独立个性化开关。
-- 主页卡片暂不实施（见阶段二的前置条件）。
+- 主页通知卡片已接入 Compose Backdrop（API 31+）；API 24–30 保留 RecyclerView + 原生 View 样式回退。
 
 ## 1. 硬约束（实施前必读）
 
@@ -66,13 +66,13 @@
 - [ ] 应用内壁纸模式：壁纸 ImageView 在 View 层级底层，不在 Compose 树内。将壁纸绘制进 backdrop（`rememberLayerBackdrop { drawImage(壁纸bitmap); drawContent() }`）或把壁纸层迁入 Compose Box 背景——二选一，优先前者（改动小）
 - [ ] 系统壁纸模式（`windowShowWallpaper`）：backdrop 内容里没有壁纸，玻璃必须垫主题色底色，否则透明。此模式下玻璃效果视觉降级，文档中注明
 
-## 3. 阶段二：主页卡片液态玻璃（远期，暂不实施）
+## 3. 主页卡片液态玻璃
 
-前置条件（全部满足才启动）：
+实现状态：
 
-- [ ] 通知列表由 RecyclerView 迁移到 Compose LazyColumn（需重写：StackedCardLayoutManager 堆叠布局、ItemTouchHelper 拖拽、内嵌搜索过滤）
-- [ ] 卡片样式引擎改造：CardStyleEngine 保留配置存储与预览，样式应用改为 Compose 侧 `drawBackdrop`
-- [ ] 性能评估：列表长时多个玻璃卡片的每帧采样成本（预期 GPU 可承受，需实测 `dumpsys gfxinfo`）
+- [x] API 31+ 通知卡片使用 Compose Backdrop；Compose 堆叠面板承接滚动、横滑删除、搜索结果和样式预览。
+- [x] `CardStyleEngine` 保留原 View 样式作为 API 24–30 回退，现代设备由 Compose 根据 `TingConfig` 绘制。
+- [ ] 性能评估：长列表多张玻璃卡片的每帧采样成本，需在真机实测 `dumpsys gfxinfo`。
 
 ## 4. 验收标准
 

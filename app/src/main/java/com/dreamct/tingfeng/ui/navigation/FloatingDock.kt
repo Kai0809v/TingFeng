@@ -2,7 +2,7 @@ package com.dreamct.tingfeng.ui.navigation
 
 import android.util.TypedValue
 import androidx.annotation.AttrRes
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,19 +34,25 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.viewpager2.widget.ViewPager2
 import com.dreamct.tingfeng.R
+import com.dreamct.tingfeng.ui.design.TingDockVariant
+import com.dreamct.tingfeng.ui.design.TingStyleSpec
+import com.dreamct.tingfeng.ui.design.TingView
 import com.google.android.material.R as MaterialR
 
 /** Installs the Compose dock in the existing Activity pager shell. */
@@ -95,10 +102,22 @@ private fun FloatingDockContent(pager: ViewPager2) {
     // onPrimaryContainer（图标/文字）。主题切换 = recreate Activity，
     // ComposeView 重建时自然拿到新主题，无需额外监听。
     val context = LocalContext.current
+    val spec = remember { TingStyleSpec.current(context) }
     val gradStart = remember { dockColor(context, MaterialR.attr.colorPrimaryContainer, 0xFFD4E3FF) }
     val gradMid = remember { dockColor(context, MaterialR.attr.colorSecondaryContainer, 0xFFB8EAFF) }
     val gradEnd = remember { dockColor(context, MaterialR.attr.colorTertiaryContainer, 0xFF9EEFFD) }
     val onContainer = remember { dockColor(context, MaterialR.attr.colorOnPrimaryContainer, 0xFF001C39) }
+    val surface = remember { Color(TingView.surface(context)) }
+    val onSurface = remember { Color(TingView.onSurface(context)) }
+    val outline = remember { Color(TingView.outlineVariant(context)) }
+    val primary = remember { Color(TingView.primary(context)) }
+    val primaryContainer = remember {
+        Color(TingView.color(context, MaterialR.attr.colorPrimaryContainer, 0xFFDCE6F2.toInt()))
+    }
+    val onPrimaryContainer = remember {
+        Color(TingView.color(context, MaterialR.attr.colorOnPrimaryContainer, 0xFF14263A.toInt()))
+    }
+    val haptic = LocalHapticFeedback.current
 
     DisposableEffect(pager) {
         val callback = object : ViewPager2.OnPageChangeCallback() {
@@ -116,6 +135,55 @@ private fun FloatingDockContent(pager: ViewPager2) {
         }
     }
 
+    val selectedIndex = dockDestinations.indexOfFirst {
+        it.position == selectedDestination
+    }.coerceAtLeast(0)
+    val itemStepDp = 72
+    val indicatorOffset by animateDpAsState(
+        targetValue = (itemStepDp * selectedIndex).dp,
+        label = "dockIndicator"
+    )
+    val dockShape = RoundedCornerShape(if (spec.dock == TingDockVariant.INSTRUMENT) 24.dp else 34.dp)
+    val itemShape = RoundedCornerShape(if (spec.dock == TingDockVariant.INSTRUMENT) 16.dp else 26.dp)
+    val onColor = when (spec.dock) {
+        TingDockVariant.PAPER -> onSurface
+        TingDockVariant.INSTRUMENT -> primary
+        TingDockVariant.AURORA -> onContainer
+    }
+    val activeFill = when (spec.dock) {
+        TingDockVariant.PAPER -> primaryContainer.copy(alpha = 0.55f)
+        TingDockVariant.INSTRUMENT -> primary.copy(alpha = 0.14f)
+        TingDockVariant.AURORA -> Color.White.copy(alpha = 0.20f)
+    }
+    val containerModifier = when (spec.dock) {
+        TingDockVariant.PAPER -> Modifier
+            .shadow(elevation = 10.dp, shape = dockShape, clip = false)
+            .clip(dockShape)
+            .background(surface.copy(alpha = 0.94f))
+            .border(1.dp, outline.copy(alpha = 0.75f), dockShape)
+
+        TingDockVariant.INSTRUMENT -> Modifier
+            .shadow(elevation = 4.dp, shape = dockShape, clip = false)
+            .clip(dockShape)
+            .background(surface)
+            .border(1.dp, outline.copy(alpha = 0.9f), dockShape)
+
+        TingDockVariant.AURORA -> Modifier
+            .shadow(elevation = 18.dp, shape = dockShape, clip = false)
+            .clip(dockShape)
+            .background(Brush.horizontalGradient(listOf(gradStart, gradMid, gradEnd)))
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        onContainer.copy(alpha = 0.35f),
+                        onContainer.copy(alpha = 0.10f)
+                    )
+                ),
+                shape = dockShape
+            )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -123,40 +191,35 @@ private fun FloatingDockContent(pager: ViewPager2) {
             .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        val dockShape = RoundedCornerShape(34.dp)
-        Row(
-            modifier = Modifier
-                .shadow(elevation = 18.dp, shape = dockShape, clip = false)
-                .clip(dockShape)
-                // 三段色相渐变（primaryContainer→secondaryContainer→tertiaryContainer，
-                // 横向流动），与三页顶栏同源（见 TingTheme.hueGradient），随主题亮暗自动切换
-                .background(
-                    Brush.horizontalGradient(listOf(gradStart, gradMid, gradEnd))
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            onContainer.copy(alpha = 0.35f),
-                            onContainer.copy(alpha = 0.10f)
-                        )
-                    ),
-                    shape = dockShape
-                )
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = containerModifier.padding(horizontal = 8.dp, vertical = 7.dp)
         ) {
-            dockDestinations.forEach { destination ->
-                DockItem(
-                    destination = destination,
-                    selected = selectedDestination == destination.position,
-                    onColor = onContainer,
-                    onClick = {
-                        // 瞬切（无平滑滑动）：页面切换保持即时响应
-                        pager.setCurrentItem(destination.position, false)
-                    }
-                )
+            // 滑动选中指示器：单一背景块随选中页移动，替代每个 item 各自变色
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(68.dp)
+                    .height(58.dp)
+                    .clip(itemShape)
+                    .background(activeFill)
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dockDestinations.forEach { destination ->
+                    DockItem(
+                        destination = destination,
+                        selected = selectedDestination == destination.position,
+                        onColor = onColor,
+                        instrument = spec.dock == TingDockVariant.INSTRUMENT,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            // 瞬切（无平滑滑动）：页面切换保持即时响应
+                            pager.setCurrentItem(destination.position, false)
+                        }
+                    )
+                }
             }
         }
     }
@@ -183,21 +246,17 @@ private fun DockItem(
     destination: DockDestination,
     selected: Boolean,
     onColor: Color,
+    instrument: Boolean,
     onClick: () -> Unit
 ) {
     val label = stringResource(destination.labelRes)
-    val itemShape = RoundedCornerShape(26.dp)
-    val itemBackground by animateColorAsState(
-        targetValue = if (selected) onColor.copy(alpha = 0.14f) else Color.Transparent,
-        label = "dockItemBackground"
-    )
 
     Column(
         modifier = Modifier
             .width(68.dp)
             .height(58.dp)
-            .clip(itemShape)
-            .background(itemBackground)
+            // 先裁圆角再挂点击：按压水波纹被限制在胶囊内，不再出现方形灰块
+            .clip(RoundedCornerShape(26.dp))
             .clickable(onClick = onClick)
             .semantics { contentDescription = label }
             .padding(vertical = 5.dp),
@@ -210,15 +269,16 @@ private fun DockItem(
             ),
             contentDescription = null,
             colorFilter = ColorFilter.tint(
-                if (selected) onColor else onColor.copy(alpha = 0.66f)
+                if (selected) onColor else onColor.copy(alpha = 0.62f)
             ),
-            modifier = Modifier.size(23.dp)
+            modifier = Modifier.size(if (instrument) 21.dp else 23.dp)
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
-            color = onColor.copy(alpha = if (selected) 1f else 0.72f),
-            fontSize = 10.sp,
+            color = onColor.copy(alpha = if (selected) 1f else 0.68f),
+            fontSize = if (instrument) 9.sp else 10.sp,
+            fontFamily = if (instrument) FontFamily.Monospace else FontFamily.SansSerif,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = TextAlign.Center,
             maxLines = 1

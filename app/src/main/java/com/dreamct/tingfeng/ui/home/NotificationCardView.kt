@@ -16,13 +16,15 @@ import com.google.android.material.card.MaterialCardView
  * 通知卡片视图（通知面板样式，纯 Kotlin 构建，替代 XML）：
  *
  *  ┌───────────────────────────────────────────┐
- *  │ [图标]  通知标题(粗体)           时间  ✕ │  ← 头部行（堆叠条带露出的部分）
+ *  │ [图标]  应用名                     时间   │  ← 头部行（堆叠条带露出的部分）
+ *  │         通知标题(粗体)                   │
  *  │         通知正文第一行……                 │
  *  │         通知正文第二行……                 │
  *  └───────────────────────────────────────────┘
  *
- *  - 左侧应用图标，右侧上方为通知标题、下方为通知正文，右上角时间 + 关闭按钮；
- *  - 所有卡片等高（正文固定 2 行）——堆叠几何依赖等高卡片；
+ *  - 与 API 31+ Compose 卡片保持同一信息层级（应用名/时间 → 标题 → 正文）；
+ *  - 左侧应用图标 40dp，右侧 meta 行 + 标题，正文与标题列对齐；
+ *  - 所有卡片等高（标题 1 行 + 正文固定 2 行）——堆叠几何依赖等高卡片；
  *  - 头部行高度 ≈ [HFConfig.stackPeekDp] 条带露出高度；
  *  - 不使用 cardElevation 阴影（会污染半透明背景，见 init 内说明），
  *    Z 轴层次感由堆叠缩放与描边体现。
@@ -32,10 +34,13 @@ class NotificationCardView(context: Context) : MaterialCardView(context) {
     /** 应用图标（头部行左侧） */
     val appIcon: ImageView
 
-    /** 通知标题（头部行，粗体两行以内） */
+    /** 通知标题（头部行，粗体单行） */
     val titleText: TextView
 
-    /** 通知时间（头部行右上角） */
+    /** 应用名（meta 行左侧，弱化显示） */
+    val metaText: TextView
+
+    /** 通知时间（meta 行右侧） */
     val timeText: TextView
 
     // 关闭按钮已暂时移除（删除逻辑保留，见 NotificationAdapter 注释）：
@@ -73,26 +78,47 @@ class NotificationCardView(context: Context) : MaterialCardView(context) {
         }
         val container = styleContainer
 
-        // ---- 头部行：图标 + 标题 + 时间 + 关闭 ----
+        // ---- 头部行：图标 +（应用名/时间 meta 行 + 标题） ----
         val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+
+        appIcon = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40f).toInt(), dp(40f).toInt())
+            contentDescription = "应用图标"
+        }
+
+        val textColumn = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginStart = dp(10f).toInt() }
+        }
+
+        val metaRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        appIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36f).toInt(), dp(36f).toInt())
-            contentDescription = "应用图标"
+        metaText = TextView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(0xB3FFFFFF.toInt())
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
 
         titleText = TextView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginStart = dp(10f).toInt() }
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2f).toInt() }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
-            minLines = 2
-            maxLines = 2
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
 
@@ -121,9 +147,12 @@ class NotificationCardView(context: Context) : MaterialCardView(context) {
         //     if (tv.resourceId != 0) setBackgroundResource(tv.resourceId)
         // }
 
+        metaRow.addView(metaText)
+        metaRow.addView(timeText)
+        textColumn.addView(metaRow)
+        textColumn.addView(titleText)
         header.addView(appIcon)
-        header.addView(titleText)
-        header.addView(timeText)
+        header.addView(textColumn)
         // header.addView(closeButton)
 
         // ---- 正文：与标题列对齐，固定 2 行 → 所有卡片等高 ----
@@ -131,10 +160,10 @@ class NotificationCardView(context: Context) : MaterialCardView(context) {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = dp(46f).toInt() // 图标 36dp + 间距 10dp
+                marginStart = dp(50f).toInt() // 图标 40dp + 间距 10dp
                 topMargin = dp(4f).toInt()
             }
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(0xF0FFFFFF.toInt())
             minLines = 2
             maxLines = 2

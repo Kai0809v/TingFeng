@@ -6,7 +6,7 @@ import com.dreamct.tingfeng.data.NotificationLog
 /**
  * HomeFragment 界面配置中心。
  *
- * 集中管理"通知面板式"堆叠卡片栈的参数，并预留样式定制接口，
+     * 集中管理堆叠卡片栈参数，并为旧版 View 卡片回退提供样式钩子，
  * 后续接入"设置"页面时，只需修改这里的值或替换 [cardStyle] 实现即可，
  * 不需要改动布局管理器和适配器代码。
  */
@@ -19,6 +19,13 @@ object HFConfig {
 
     /** Folded stack viewport height as a fraction of one card's height. */
     var stackFoldHeightRatio: Float = 1.1f
+
+    /**
+     * 底部 Dock 占位高度（dp）：展开区最后一张卡片允许压到 Dock 后面，
+     * 折叠堆叠从 Dock 后方才开始露出。88dp = Dock 外 padding 8 + 内 7 + 条目 58 + 7 + 8，
+     * 与 FloatingDock 的尺寸保持一致。
+     */
+    var stackDockReserveDp: Float = 88f
 
     /** Number of staggered layers shown before deeper cards are fully covered. */
     var stackVisibleLayerCount: Int = 2
@@ -80,6 +87,6 @@ object HFConfig {
         fun onApplyStackEffect(card: View, stackIndex: Int) {}
     }
 
-    /** 当前生效的卡片样式，默认为空实现。后续由设置页面替换。 */
+    /** API 24–30 View 卡片回退使用的样式实现。 */
     var cardStyle: NotificationCardStyle = object : NotificationCardStyle {}
 }

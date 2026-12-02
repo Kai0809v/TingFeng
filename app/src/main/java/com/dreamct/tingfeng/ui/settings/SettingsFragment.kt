@@ -1,6 +1,8 @@
 package com.dreamct.tingfeng.ui.settings
 
 import android.content.Intent
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.util.TypedValue
@@ -21,19 +23,32 @@ import androidx.core.view.doOnAttach
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.transition.TransitionManager
 import com.dreamct.tingfeng.MainActivity
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.data.AppDatabase
+import com.dreamct.tingfeng.data.NotificationLog
 import com.dreamct.tingfeng.data.UserListActivity
 import com.dreamct.tingfeng.databinding.FragmentSettingsBinding
 import com.dreamct.tingfeng.service.Ting
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.Author
 import com.dreamct.tingfeng.ui.animation.ThemeRevealAnimator
+import com.dreamct.tingfeng.ui.design.TingHeaderVariant
+import com.dreamct.tingfeng.ui.design.TingStyleSpec
+import com.dreamct.tingfeng.ui.design.TingView
 import com.dreamct.tingfeng.ui.home.CardStyleEngine
+import com.dreamct.tingfeng.ui.home.ComposeNotificationPanel
 import com.dreamct.tingfeng.ui.home.NotificationCardView
 import com.dreamct.tingfeng.ui.navigation.TopBarAnimatable
 import com.dreamct.tingfeng.ui.theme.TingTheme
@@ -62,6 +77,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
 
     // 状态栏高度（systemBars.top，含挖孔）：顶栏负 margin 越界延伸进状态栏区域
     private var statusBarTop = 0
+    private lateinit var styleSpec: TingStyleSpec
 
     private val appWallpaperPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null || !isAdded) return@registerForActivityResult
@@ -98,9 +114,11 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         val settingsViewModel = ViewModelProvider(this)[SettingsViewModel::class.java]
 
         _binding = FragmentSettingsBinding.inflate(inflater, container, false)
+        styleSpec = TingStyleSpec.current(requireContext())
 
-        // 顶栏：与统计页/主页同款悬浮圆角卡片（负 margin 越界进状态栏）
+        // 顶栏：按界面风格选择透明/玻璃/实心材质，保留越界与入场动画
         setupTopBar()
+        applyCardSurfaces()
 
         // 状态栏图标颜色按顶栏背景自适应（暗色主题顶栏为深色 → 浅色图标）
         applyStatusBarIconAppearance(
@@ -123,6 +141,12 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         binding.btnInfo.setOnClickListener {
             startActivity(Intent(requireActivity(), Author::class.java))
         }
+
+        // 版本号：运行时从包信息读取，不在布局里写死
+        binding.aboutVersion.text = runCatching {
+            requireContext().packageManager
+                .getPackageInfo(requireContext().packageName, 0).versionName
+        }.getOrNull().orEmpty()
 
         // 主题设置：底部面板选择应用全局配色；入口摘要实时显示当前主题名
         binding.themeSelection.text = TingTheme.current(requireContext()).displayName
@@ -164,14 +188,13 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             appWallpaperPicker.launch(arrayOf("image/*"))
         }
 
-        // 初始化透明度滑杆（0~100，无阈值限制）；系统壁纸与应用内壁纸共用
-        binding.wallpaperAlphaSlider.value =
-            TingConfig.wallpaperAlpha(requireContext()) * 100f
+        // 初始化透明度滑杆（0~1 连续，无刻度点）；系统壁纸与应用内壁纸共用
+        binding.wallpaperAlphaSlider.value = TingConfig.wallpaperAlpha(requireContext())
         updateAlphaText(binding.wallpaperAlphaSlider.value)
         binding.wallpaperAlphaSlider.addOnChangeListener { _, value, fromUser ->
             updateAlphaText(value)
             if (fromUser) {
-                TingConfig.setWallpaperAlpha(requireContext(), value / 100f)
+                TingConfig.setWallpaperAlpha(requireContext(), value)
                 AppWallpaperApplier.applyConfigured(requireActivity())
             }
         }
@@ -286,24 +309,93 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         if (statusBarTop <= 0) return
         val lp = binding.settingsTopBar.layoutParams as FrameLayout.LayoutParams
         lp.topMargin = -statusBarTop
+        val inset = if (styleSpec.header == TingHeaderVariant.GLASS) dp(12f) else 0
+        lp.leftMargin = inset
+        lp.rightMargin = inset
         binding.settingsTopBar.layoutParams = lp
         // 越界 padding 设在内部内容视图（CardView 的 setPadding 不可靠）
+        val verticalPad = if (styleSpec.header == TingHeaderVariant.COMPACT) 10f else 14f
         binding.settingsTopBarContent.setPadding(
-            dp(20f), statusBarTop + dp(12f), dp(20f), dp(12f)
+            dp(20f), statusBarTop + dp(verticalPad), dp(20f), dp(verticalPad)
         )
-        // 顶栏三段色相渐变（淡化 50%）：content 含状态栏避让 padding、铺满整卡，
-        // 与底部 Dock、其余两页顶栏同源（见 TingTheme.hueGradient surfaceBlend）
-        binding.settingsTopBarContent.background = TingTheme.hueGradient(
-            requireContext(), dp(24f).toFloat(), horizontal = true, surfaceBlend = 0.5f,
-            stroke = true
-        )
+        val content = binding.settingsTopBarContent
+        content.getChildAt(0)?.visibility =
+            if (styleSpec.header == TingHeaderVariant.COMPACT) View.GONE else View.VISIBLE
+        (content.getChildAt(1) as? TextView)?.apply {
+            typeface = TingView.displayTypeface(requireContext())
+            setTextSize(
+                TypedValue.COMPLEX_UNIT_SP,
+                when (styleSpec.header) {
+                    TingHeaderVariant.EDITORIAL -> 30f
+                    TingHeaderVariant.GLASS -> 26f
+                    TingHeaderVariant.COMPACT -> 22f
+                }
+            )
+        }
+        applyTopBarChrome()
         binding.settingsTopBar.doOnLayout { bar ->
+            // 顶栏顶边被负 margin 移出滚动容器上沿，按它在父坐标中的实际底边
+            // 计算避让高度，避免多留出一个状态栏的空白
             binding.settingsScroll.setPadding(
                 binding.settingsScroll.paddingLeft,
-                statusBarTop + bar.height + dp(8f),
+                bar.bottom - binding.settingsScroll.top + dp(8f),
                 binding.settingsScroll.paddingRight,
                 binding.settingsScroll.paddingBottom
             )
+        }
+    }
+
+    /** 顶栏材质：风笺近乎实心融入背景，流光玻璃，风眼实心紧凑。 */
+    private fun applyTopBarChrome() {
+        val bar = binding.settingsTopBar
+        val ctx = requireContext()
+        val surface = TingView.surface(ctx)
+        when (styleSpec.header) {
+            TingHeaderVariant.EDITORIAL -> {
+                bar.setCardBackgroundColor(
+                    Color.argb(0xF2, Color.red(surface), Color.green(surface), Color.blue(surface))
+                )
+                bar.strokeWidth = 0
+                bar.radius = 0f
+                bar.cardElevation = 0f
+            }
+
+            TingHeaderVariant.GLASS -> {
+                bar.setCardBackgroundColor(
+                    Color.argb(0xD9, Color.red(surface), Color.green(surface), Color.blue(surface))
+                )
+                bar.strokeWidth = dp(1f)
+                bar.strokeColor = Color.argb(0x59, 255, 255, 255)
+                bar.radius = dp(26f).toFloat()
+                bar.cardElevation = dp(5f).toFloat()
+            }
+
+            TingHeaderVariant.COMPACT -> {
+                bar.setCardBackgroundColor(surface)
+                bar.strokeWidth = 0
+                bar.radius = 0f
+                bar.cardElevation = 0f
+            }
+        }
+    }
+
+    /** 统一设置页分组卡片：风格圆角 + 94% surface + 1dp 描边，去掉 Material 默认阴影。 */
+    private fun applyCardSurfaces() {
+        val content = binding.settingsScroll.getChildAt(0) as? ViewGroup ?: return
+        val ctx = requireContext()
+        val surface = TingView.surface(ctx)
+        val outline = TingView.outlineVariant(ctx)
+        for (index in 0 until content.childCount) {
+            val child = content.getChildAt(index)
+            if (child is MaterialCardView) {
+                child.radius = dp(styleSpec.panelCornerDp).toFloat()
+                child.cardElevation = 0f
+                child.setCardBackgroundColor(
+                    Color.argb(0xF2, Color.red(surface), Color.green(surface), Color.blue(surface))
+                )
+                child.strokeWidth = dp(1f)
+                child.strokeColor = outline
+            }
         }
     }
 
@@ -341,7 +433,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
 
     /** 更新透明度百分比显示 */
     private fun updateAlphaText(value: Float) {
-        binding.wallpaperAlphaText.text = "${value.toInt()}%"
+        binding.wallpaperAlphaText.text = "${(value.coerceIn(0f, 1f) * 100f).toInt()}%"
     }
 
     /**
@@ -382,12 +474,14 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
     /** "卡片样式"面板是否展开 */
     private var cardStyleExpanded = false
 
-    /** 卡片样式实时预览卡（复用 [NotificationCardView]，样式/滑块变化即时应用） */
+    /** 卡片样式实时预览卡（复用 [NotificationCardView]，样式变化即时应用） */
     private var stylePreviewCard: NotificationCardView? = null
+    private var stylePreviewCompose: ComposeView? = null
+    private val stylePreviewVersion = mutableIntStateOf(0)
 
     /**
-     * 折叠式"卡片样式"面板：单选样式类型（动态颜色 / 渐变配色 / 纯色半透明 /
-     * 自定义图片·开发中）；渐变配色选中时再展开预设色卡列表，
+     * 折叠式"卡片样式"面板：单选样式类型（动态颜色 / 渐变配色 / 液态玻璃 /
+     * 毛玻璃 / 自定义图片·开发中）；渐变配色选中时再展开预设色卡列表，
      * 色卡由扇形色板（[GradientSwatchView]）+ 配色名称组成，点击即选用。
      * 配置持久化到 [TingConfig]，由 [CardStyleEngine] 应用到通知卡片；
      * 每次配置变化都会经 [refreshHomeCards] 实时刷新主页卡片。
@@ -399,18 +493,13 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         val type = TingConfig.cardStyleType(context)
         binding.rbCardStyleDynamic.isChecked = type == CardStyleEngine.TYPE_DYNAMIC
         binding.rbCardStyleGradient.isChecked = type == CardStyleEngine.TYPE_GRADIENT
-        binding.rbCardStyleBlur.isChecked = type == CardStyleEngine.TYPE_BLUR
+        binding.rbCardStyleLiquid.isChecked = type == CardStyleEngine.TYPE_LIQUID
         binding.rbCardStyleGlass.isChecked = type == CardStyleEngine.TYPE_GLASS
         binding.rbCardStyleCustom.isChecked = type == CardStyleEngine.TYPE_CUSTOM
         // 自定义图片样式尚未开发，选项禁用
         binding.rbCardStyleCustom.isEnabled = false
         binding.gradientList.visibility =
             if (type == CardStyleEngine.TYPE_GRADIENT) View.VISIBLE else View.GONE
-        // 雾度滑块：初始值与可见性（纯色半透明样式选中时展开）
-        binding.blurFrostPanel.visibility =
-            if (type == CardStyleEngine.TYPE_BLUR) View.VISIBLE else View.GONE
-        binding.blurFrostSlider.value =
-            (TingConfig.cardBlurFrost(context) * 100f).coerceIn(0f, 100f)
         updateCardStyleSummary(type)
 
         // 展开 / 折叠（过渡动画 + 箭头旋转指示）
@@ -429,7 +518,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         binding.cardStyleGroup.setOnCheckedChangeListener { _, checkedId ->
             val newType = when (checkedId) {
                 R.id.rb_card_style_gradient -> CardStyleEngine.TYPE_GRADIENT
-                R.id.rb_card_style_blur -> CardStyleEngine.TYPE_BLUR
+                R.id.rb_card_style_liquid -> CardStyleEngine.TYPE_LIQUID
                 R.id.rb_card_style_glass -> CardStyleEngine.TYPE_GLASS
                 R.id.rb_card_style_custom -> CardStyleEngine.TYPE_CUSTOM
                 else -> CardStyleEngine.TYPE_DYNAMIC
@@ -439,21 +528,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             TransitionManager.beginDelayedTransition(binding.root)
             binding.gradientList.visibility =
                 if (newType == CardStyleEngine.TYPE_GRADIENT) View.VISIBLE else View.GONE
-            // 雾度滑块面板跟随样式类型展开 / 折叠
-            binding.blurFrostPanel.visibility =
-                if (newType == CardStyleEngine.TYPE_BLUR) View.VISIBLE else View.GONE
             updateCardStyleSummary(newType)
-            refreshStylePreview()
-            refreshHomeCards()
-        }
-
-        // 雾度滑块：拖动即保存 + 实时预览
-        binding.blurFrostSlider.addOnChangeListener { _, value, fromUser ->
-            if (!fromUser) return@addOnChangeListener
-            TingConfig.setCardBlurFrost(context, value / 100f)
-            if (TingConfig.cardStyleType(context) == CardStyleEngine.TYPE_BLUR) {
-                updateCardStyleSummary(CardStyleEngine.TYPE_BLUR)
-            }
             refreshStylePreview()
             refreshHomeCards()
         }
@@ -474,6 +549,42 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
     private fun setupStylePreviewCard() {
         val container = binding.cardStylePreviewContainer
         container.removeAllViews()
+        if (Build.VERSION.SDK_INT >= 31) {
+            val context = requireContext()
+            val host = ComposeView(context).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            }
+            container.addView(host, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            stylePreviewCompose = host
+            stylePreviewCard = null
+            host.setContent {
+                ComposeNotificationPanel(
+                    notifications = listOf(NotificationLog(
+                        id = -1L,
+                        time = System.currentTimeMillis(),
+                        title = "通知标题预览",
+                        content = "切换样式或壁纸，卡片效果即时更新。",
+                        appName = "听风",
+                        packageName = context.packageName
+                    )),
+                    scrollToTopRequest = 0,
+                    styleVersion = stylePreviewVersion.intValue,
+                    // 预览卡没有悬浮顶栏，关闭顶部裁剪线，避免圆角被削平
+                    topClipDp = 0f,
+                    // 卡片上方留出与下方对称的呼吸空间（面板高 = 卡片 108 + 12 × 2）
+                    topInsetPx = (12f * context.resources.displayMetrics.density).toInt(),
+                    onOpen = {}, onDismiss = {}, onScroll = { _, _ -> },
+                    modifier = Modifier
+                        .height(132.dp)
+                        // 预览底板跟着卡片一起收圆角，避免外方内圆
+                        .clip(RoundedCornerShape(16.dp))
+                )
+            }
+            return
+        }
+        stylePreviewCompose = null
         val card = NotificationCardView(requireContext()).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -482,7 +593,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             appIcon.setImageResource(R.mipmap.ic_launcher)
             titleText.text = "通知标题预览"
             timeText.text = "现在"
-            contentText.text = "拖动上方滑块或切换样式，卡片效果即时更新。"
+            contentText.text = "切换样式或壁纸，卡片效果即时更新。"
             isClickable = false
             isFocusable = false
         }
@@ -492,6 +603,10 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
 
     /** 重新应用当前样式到预览卡（滑块拖动/样式切换/壁纸变化时调用） */
     private fun refreshStylePreview() {
+        if (stylePreviewCompose != null) {
+            stylePreviewVersion.intValue++
+            return
+        }
         stylePreviewCard?.let { CardStyleEngine.applyStyle(it) }
     }
 
@@ -568,13 +683,12 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         }
     }
 
-    /** 摘要文案显示当前样式（渐变配色附带配色名称，纯色半透明附带滑块数值） */
+    /** 摘要文案显示当前样式（渐变配色附带配色名称） */
     private fun updateCardStyleSummary(type: String) {
         val name = when (type) {
             CardStyleEngine.TYPE_GRADIENT ->
                 "渐变 · ${CardStyleEngine.findPreset(TingConfig.cardGradientId(requireContext())).name}"
-            CardStyleEngine.TYPE_BLUR ->
-                "纯色半透明 · 雾度${(TingConfig.cardBlurFrost(requireContext()) * 100).toInt()}%"
+            CardStyleEngine.TYPE_LIQUID -> "液态玻璃"
             CardStyleEngine.TYPE_GLASS -> "毛玻璃"
             CardStyleEngine.TYPE_CUSTOM -> "自定义"
             else -> "动态颜色"
@@ -1061,6 +1175,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
     override fun onDestroyView() {
         super.onDestroyView()
         stylePreviewCard = null
+        stylePreviewCompose = null
         _binding = null
     }
 }
