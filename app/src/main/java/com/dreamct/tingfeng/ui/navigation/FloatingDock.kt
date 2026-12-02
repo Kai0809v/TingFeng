@@ -23,10 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,11 +41,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -57,11 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.viewpager2.widget.ViewPager2
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
-import com.dreamct.tingfeng.ui.components.TingLiquidGlassShell
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.tingLiquidGlass
 import com.dreamct.tingfeng.ui.design.TingDockVariant
@@ -71,36 +65,6 @@ import com.dreamct.tingfeng.utilities.AppWallpaperApplier
 import com.google.android.material.R as MaterialR
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
-
-/** Installs the Compose dock in the existing Activity pager shell. */
-object FloatingDockInstaller {
-    @JvmStatic
-    fun install(composeView: ComposeView, pager: ViewPager2) {
-        composeView.setViewCompositionStrategy(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
-        )
-        composeView.setContent {
-            FloatingDockContent(pager)
-        }
-    }
-
-    /**
-     * 液态玻璃外壳：把 ViewPager2 放进 layerBackdrop，Dock 作为其兄弟节点
-     * 用 drawBackdrop 采样滚动中的真实内容。调用前必须先把 pager 从原父容器
-     * 摘下（一个 View 只能有一个 parent）。
-     */
-    @JvmStatic
-    fun installLiquidShell(composeView: ComposeView, pager: ViewPager2) {
-        composeView.setViewCompositionStrategy(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
-        )
-        composeView.setContent {
-            TingLiquidGlassShell(pager) { backdrop ->
-                FloatingDockContent(pager, glassBackdrop = backdrop)
-            }
-        }
-    }
-}
 
 private data class DockDestination(
     /** 对应 [MainPagerAdapter] 的页位置 */
@@ -126,16 +90,13 @@ private val dockDestinations = listOf(
 )
 
 @Composable
-private fun FloatingDockContent(
-    pager: ViewPager2,
-    /** Activity 外壳提供的整页采样源；为空时回退为只采样应用背景 */
-    glassBackdrop: Backdrop? = null
+internal fun FloatingDockContent(
+    selectedDestination: Int,
+    onSelect: (Int) -> Unit,
+    /** 应用外壳提供的整页采样源；为空时回退为只采样应用背景 */
+    glassBackdrop: Backdrop? = null,
+    modifier: Modifier = Modifier
 ) {
-    // 选中态跟随 pager 当前页（含 setCurrentItem 程序切换）
-    var selectedDestination by remember(pager) {
-        mutableIntStateOf(pager.currentItem)
-    }
-
     // 主题化配色：从 Activity 主题 attr 解析三容器色（三段色相渐变）与
     // onPrimaryContainer（图标/文字）。主题切换 = recreate Activity，
     // ComposeView 重建时自然拿到新主题，无需额外监听。
@@ -156,22 +117,6 @@ private fun FloatingDockContent(
         Color(TingView.color(context, MaterialR.attr.colorOnPrimaryContainer, 0xFF14263A.toInt()))
     }
     val haptic = LocalHapticFeedback.current
-
-    DisposableEffect(pager) {
-        val callback = object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) {
-                selectedDestination = position
-            }
-        }
-        pager.registerOnPageChangeCallback(callback)
-        // 主动对齐一次：recreate（切主题）/旋转时起点页由 MainActivity.onCreate
-        // 按保存状态 setCurrentItem（发生在 Dock 组合之前，回调收不到），
-        // 组合后读 currentItem 对齐选中态，保证 Dock 与页面一致
-        selectedDestination = pager.currentItem
-        onDispose {
-            pager.unregisterOnPageChangeCallback(callback)
-        }
-    }
 
     val selectedIndex = dockDestinations.indexOfFirst {
         it.position == selectedDestination
@@ -277,7 +222,7 @@ private fun FloatingDockContent(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 8.dp),
@@ -310,7 +255,7 @@ private fun FloatingDockContent(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             // 瞬切（无平滑滑动）：页面切换保持即时响应
-                            pager.setCurrentItem(destination.position, false)
+                            onSelect(destination.position)
                         }
                     )
                 }
