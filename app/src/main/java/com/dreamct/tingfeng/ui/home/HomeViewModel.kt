@@ -73,6 +73,14 @@ class HomeViewModel(private val notifyDao: NotifyDao) : ViewModel() {
         }
     }
 
+    /** 多选删除：一次性删除选中的通知 */
+    fun deleteNotifications(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            notifyDao.deleteByIds(ids.toList())
+        }
+    }
+
     fun insertTestNotification(log: NotificationLog) {
         viewModelScope.launch {
             notifyDao.insert(log)

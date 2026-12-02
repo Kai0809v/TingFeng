@@ -32,6 +32,27 @@ import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
  */
 object TingLiquidGlassFab {
     private const val TAG = "TingLiquidGlassFab"
+    private const val TAG_HOST = "TingLiquidGlassFabHost"
+
+    /**
+     * 卡片按 wrap_content 测量前调用：把玻璃宿主的高度临时压成 0。
+     * 宿主此前被回填成卡片旧高度，若不清零，会把 wrap_content 的卡片
+     * 一直撑在旧尺寸上（多选按钮增减后容器无法收缩）。
+     * 测量完成后由布局监听重新回填为卡片最新尺寸。
+     */
+    @JvmStatic
+    fun prepareForMeasure(card: MaterialCardView) {
+        if (card.tag != TAG) return
+        val host = card.findViewWithTag<ComposeView>(TAG_HOST)
+            ?: card.getChildAt(0) as? ComposeView
+            ?: return
+        val params = host.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (params.width != 0 || params.height != 0) {
+            params.width = 0
+            params.height = 0
+            host.layoutParams = params
+        }
+    }
 
     @JvmStatic
     fun install(
@@ -50,6 +71,7 @@ object TingLiquidGlassFab {
         card.clipToOutline = false
 
         val host = ComposeView(card.context).apply {
+            tag = TAG_HOST
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val layer = backdropState?.value

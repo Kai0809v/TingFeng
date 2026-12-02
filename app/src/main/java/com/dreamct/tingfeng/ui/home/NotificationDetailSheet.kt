@@ -14,20 +14,27 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.data.NotificationLog
+import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassDialog
 import com.dreamct.tingfeng.ui.design.TingView
 import androidx.appcompat.R as AppCompatR
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * 通知详情底部弹层：应用图标 + 应用名/时间 + 大标题 + 正文，
- * 支持复制全文、删除、关闭。替换原来的 MaterialAlertDialog。
+ * 通知详情弹层：应用图标 + 应用名/时间 + 大标题 + 正文，
+ * 支持复制全文、删除、关闭。
+ *
+ * 展示样式由「设置 → 记录 → 卡片详情」决定：
+ *  - 抽屉型（默认）：从屏幕底部滑出的 BottomSheet；
+ *  - 对话框型：屏幕居中弹出的对话框，复用同一套内容。
  */
 object NotificationDetailSheet {
 
@@ -36,19 +43,83 @@ object NotificationDetailSheet {
         log: NotificationLog,
         onDelete: (NotificationLog) -> Unit
     ) {
-        val dialog = BottomSheetDialog(context)
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(context, 20f), dp(context, 8f), dp(context, 20f), dp(context, 24f))
+        if (TingConfig.detailStyle(context) == TingConfig.DETAIL_STYLE_DIALOG) {
+            showDialog(context, log, onDelete)
+        } else {
+            showSheet(context, log, onDelete)
         }
+    }
 
-        root.addView(
-            View(context).apply { setBackgroundResource(R.drawable.handle_bar) },
-            LinearLayout.LayoutParams(dp(context, 40f), dp(context, 4f)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(context, 18f)
+    /** 抽屉型：保留拖拽把手，沿用液态玻璃底部弹层材质 */
+    private fun showSheet(
+        context: Context,
+        log: NotificationLog,
+        onDelete: (NotificationLog) -> Unit
+    ) {
+        val dialog = BottomSheetDialog(context)
+        val root = buildContent(
+            context = context,
+            log = log,
+            withHandle = true,
+            onDismiss = { dialog.dismiss() },
+            onDelete = {
+                dialog.dismiss()
+                onDelete(log)
             }
         )
+        dialog.setContentView(root)
+        TingLiquidGlassDialog.applyGlass(dialog)
+        dialog.show()
+    }
+
+    /** 对话框型：屏幕居中弹出，无拖拽把手 */
+    private fun showDialog(
+        context: Context,
+        log: NotificationLog,
+        onDelete: (NotificationLog) -> Unit
+    ) {
+        lateinit var dialog: AlertDialog
+        val root = buildContent(
+            context = context,
+            log = log,
+            withHandle = false,
+            onDismiss = { dialog.dismiss() },
+            onDelete = {
+                dialog.dismiss()
+                onDelete(log)
+            }
+        )
+        dialog = MaterialAlertDialogBuilder(context)
+            .setView(root)
+            .create()
+        dialog.show()
+    }
+
+    private fun buildContent(
+        context: Context,
+        log: NotificationLog,
+        withHandle: Boolean,
+        onDismiss: () -> Unit,
+        onDelete: () -> Unit
+    ): View {
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            if (withHandle) {
+                setPadding(dp(context, 20f), dp(context, 8f), dp(context, 20f), dp(context, 24f))
+            } else {
+                setPadding(dp(context, 24f), dp(context, 20f), dp(context, 24f), dp(context, 12f))
+            }
+        }
+
+        if (withHandle) {
+            root.addView(
+                View(context).apply { setBackgroundResource(R.drawable.handle_bar) },
+                LinearLayout.LayoutParams(dp(context, 40f), dp(context, 4f)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(context, 18f)
+                }
+            )
+        }
 
         // 应用图标 + 应用名 / 时间
         val header = LinearLayout(context).apply {
@@ -174,10 +245,7 @@ object NotificationDetailSheet {
             ))
             setPadding(dp(context, 18f), dp(context, 10f), dp(context, 8f), dp(context, 10f))
             isClickable = true
-            setOnClickListener {
-                dialog.dismiss()
-                onDelete(log)
-            }
+            setOnClickListener { onDelete() }
         }
         actions.addView(delete)
 
@@ -188,7 +256,7 @@ object NotificationDetailSheet {
             setTextColor(TingView.primary(context))
             setPadding(dp(context, 16f), dp(context, 10f), dp(context, 4f), dp(context, 10f))
             isClickable = true
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener { onDismiss() }
         }
         actions.addView(close)
 
@@ -197,9 +265,7 @@ object NotificationDetailSheet {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(context, 18f) })
 
-        dialog.setContentView(root)
-        TingLiquidGlassDialog.applyGlass(dialog)
-        dialog.show()
+        return root
     }
 
     private fun dp(context: Context, value: Float): Int = TingView.dp(context, value)

@@ -2,6 +2,7 @@ package com.dreamct.tingfeng.ui.home
 
 import android.content.Context
 import android.content.Intent
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -19,6 +20,8 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.os.Build
 import android.widget.TextView
+import android.widget.Toast
+import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.activity.OnBackPressedCallback
@@ -35,7 +38,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.MainActivity
@@ -121,6 +123,12 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     private val glassHeaderBackdrop = mutableStateOf<LayerBackdrop?>(null)
     private val glassHeaderOrigin = mutableStateOf(Offset.Zero)
 
+    // 多选模式：Compose 卡片列表与悬浮操作按钮共用同一份选择状态
+    private val composeSelectionMode = mutableStateOf(false)
+    private val composeSelectedIds = mutableStateOf<Set<Long>>(emptySet())
+    private var fabHeightAnimator: ValueAnimator? = null
+    private lateinit var selectionBackCallback: OnBackPressedCallback
+
 
 
     // 当前界面风格 token（风笺/流光/风眼）：顶栏高度、字号、材质从这里取
@@ -170,9 +178,10 @@ class HomeFragment : Fragment(), TopBarAnimatable {
         // 把风格密度回填到 HFConfig，pre-31 的 View 卡片与堆叠参数同源
         HFConfig.cardCornerRadiusDp = styleSpec.cardCornerDp
         HFConfig.expandedCardSpacingDp = styleSpec.cardGapDp
-        // 液态玻璃：列表延伸到 Dock 下方，让 Dock 能采样到卡片；
-        // 风笺保持原有 Dock 预留高度，避免最后一张卡片被遮挡。
-        HFConfig.stackDockReserveDp = if (styleSpec.glassChrome) 40f else 88f
+        // 两种界面风格统一列表底部预留：卡片折叠区都延伸到 Dock 上沿，
+        // 液态玻璃下由 Dock 玻璃实时采样卡片，风笺保持同一折叠位置，
+        // 避免两种风格的卡片列表在折叠区出现明显差异。
+        HFConfig.stackDockReserveDp = 40f
         titleExpandedSp = when (styleSpec.header) {
             TingHeaderVariant.EDITORIAL -> 34f
             TingHeaderVariant.GLASS -> 26f
@@ -227,15 +236,13 @@ class HomeFragment : Fragment(), TopBarAnimatable {
             floatingTopBar
         )
 
-        // 栈顶卡片左右滑动消除（复现通知栏滑走通知的效果）
-        if (!composeCardsEnabled) {
-            val swipeCallback = NotificationSwipeCallback(
-                layoutManager = stackLayoutManager,
-                getItem = { position -> notificationAdapter.currentList.getOrNull(position) },
-                onDismiss = { log -> viewModel.deleteNotification(log) }
-            )
-            ItemTouchHelper(swipeCallback).attachToRecyclerView(recyclerView)
+        // 多选模式：长按卡片进入，返回键退出；滑动手势已移除
+        selectionBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = exitSelectionMode()
         }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, selectionBackCallback)
+        binding.selectAll.setOnClickListener { toggleSelectAll() }
+        binding.deleteSelected.setOnClickListener { deleteSelectedNotifications() }
 
 
 
@@ -298,6 +305,21 @@ class HomeFragment : Fragment(), TopBarAnimatable {
 
                     if (composeCardsEnabled) {
                         composeNotifications.value = notifications
+                        // 多选模式下数据变化（删除 / 搜索过滤）：剔除已不存在的选中项
+                        if (composeSelectionMode.value) {
+                            val existingIds = notifications.mapTo(HashSet()) { it.id }
+                            val kept = composeSelectedIds.value.filterTo(HashSet()) {
+                                it in existingIds
+                            }
+                            if (kept.size != composeSelectedIds.value.size) {
+                                composeSelectedIds.value = kept
+                            }
+                            if (notifications.isEmpty()) {
+                                exitSelectionMode()
+                            } else {
+                                syncSelectionUi()
+                            }
+                        }
                     } else {
                         notificationAdapter.submitList(notifications) {
                             if (firstVisiblePos == 0) recyclerView.scrollToPosition(0)
@@ -389,6 +411,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
 
     /** 进入搜索态：顶栏标题切换为搜索框，聚焦弹键盘，返回键拦截启用 */
     private fun enterSearchMode() {
+        exitSelectionMode()
         searchMode = true
         composeSearchActive.value = true
         titleBlock.visibility = View.GONE
@@ -497,7 +520,10 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                     }
                 },
                 onOpen = ::handleCardClick,
-                onDismiss = { viewModel.deleteNotification(it) },
+                selectionMode = composeSelectionMode.value,
+                selectedIds = composeSelectedIds.value,
+                onEnterSelection = { log -> enterSelectionMode(log) },
+                onToggleSelection = { log -> toggleSelection(log.id) },
                 onScroll = { front, offset ->
                     composeFrontPosition = front
                     composeScrollOffsetPx = offset
@@ -682,20 +708,153 @@ class HomeFragment : Fragment(), TopBarAnimatable {
         applyTopBarGeometry(progress)
     }
 
-    /** 回到顶部按钮的淡入/淡出（GONE 时不参与触摸与无障碍树） */
+    /** 悬浮工具栏显隐：普通模式下离开列表顶部才出现；多选模式下常驻 */
     private fun updateFloatingToolbarVisibility(scrolled: Boolean) {
         val toolbar = binding.floatingToolbar
-        val targetAlpha = if (scrolled) 1f else 0f
-        if (toolbar.alpha == targetAlpha) return
+        val selection = composeSelectionMode.value
+        val visible = scrolled || selection
+        // 先同步按钮状态（多选常驻；回顶按钮仅滚动后出现），高度变化带动画
+        applyFloatingButtonStates(selection, scrolled)
+        val targetAlpha = if (visible) 1f else 0f
+        if (visible) toolbar.visibility = View.VISIBLE
+        if (toolbar.alpha == targetAlpha) {
+            if (!visible) toolbar.visibility = View.GONE
+            return
+        }
         toolbar.animate().cancel()
-        if (scrolled) toolbar.visibility = View.VISIBLE
         toolbar.animate()
             .alpha(targetAlpha)
             .setDuration(160L)
             .withEndAction {
-                if (!scrolled) toolbar.visibility = View.GONE
+                if (!visible) toolbar.visibility = View.GONE
             }
             .start()
+    }
+
+    /**
+     * 多选模式下：全选 / 删除两个按钮常驻，回顶按钮仅在离开顶部时出现；
+     * 容器高度随按钮增减做属性动画（底部对齐，向上生长）。
+     */
+    private fun applyFloatingButtonStates(selection: Boolean, scrolled: Boolean) {
+        val selectAll = binding.selectAll
+        val delete = binding.deleteSelected
+        val up = binding.goUpon
+        val actionVisibility = if (selection) View.VISIBLE else View.GONE
+        val upVisibility = if (!selection || scrolled) View.VISIBLE else View.GONE
+
+        val selectedIds = composeSelectedIds.value
+        val all = composeNotifications.value
+        val allSelected = all.isNotEmpty() && all.all { it.id in selectedIds }
+        selectAll.contentDescription = if (allSelected) "全不选" else "全选"
+        delete.isEnabled = selectedIds.isNotEmpty()
+        delete.alpha = if (selectedIds.isNotEmpty()) 1f else 0.4f
+
+        if (selectAll.visibility == actionVisibility &&
+            delete.visibility == actionVisibility &&
+            up.visibility == upVisibility
+        ) {
+            return
+        }
+        animateFloatingToolbarHeight {
+            selectAll.visibility = actionVisibility
+            delete.visibility = actionVisibility
+            up.visibility = upVisibility
+        }
+    }
+
+    /** 对悬浮工具栏高度做 ValueAnimator 动画，结束后恢复 wrap_content */
+    private fun animateFloatingToolbarHeight(change: () -> Unit) {
+        val card = binding.floatingToolbar
+        val oldHeight = card.height
+        change()
+        if (oldHeight <= 0 || card.width <= 0) {
+            fabHeightAnimator?.cancel()
+            card.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            card.requestLayout()
+            return
+        }
+        // 液态玻璃 FAB 的玻璃宿主会回填卡片旧高度，测 wrap_content 前先清零，
+        // 否则容器只能变大、无法随按钮减少而收缩
+        TingLiquidGlassFab.prepareForMeasure(card)
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val targetHeight = card.measuredHeight
+        if (targetHeight == oldHeight) {
+            card.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            card.requestLayout()
+            return
+        }
+        fabHeightAnimator?.cancel()
+        card.layoutParams.height = oldHeight
+        card.requestLayout()
+        // 液态玻璃 FAB 关闭了 clipChildren；高度动画期间临时打开，
+        // 避免按钮在容器还没长高时溢出到胶囊外面
+        val originalClipChildren = card.clipChildren
+        card.clipChildren = true
+        fabHeightAnimator = ValueAnimator.ofInt(oldHeight, targetHeight).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { anim ->
+                card.layoutParams.height = anim.animatedValue as Int
+                card.requestLayout()
+            }
+            doOnEnd {
+                card.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                card.clipChildren = originalClipChildren
+                card.requestLayout()
+            }
+            start()
+        }
+    }
+
+    // ------------------------- 多选模式 -------------------------
+
+    private fun enterSelectionMode(log: NotificationLog) {
+        composeSelectionMode.value = true
+        composeSelectedIds.value = setOf(log.id)
+        selectionBackCallback.isEnabled = true
+        syncSelectionUi()
+    }
+
+    private fun toggleSelection(id: Long) {
+        val current = composeSelectedIds.value
+        composeSelectedIds.value = if (id in current) current - id else current + id
+        syncSelectionUi()
+    }
+
+    private fun exitSelectionMode() {
+        if (!composeSelectionMode.value) return
+        composeSelectionMode.value = false
+        composeSelectedIds.value = emptySet()
+        selectionBackCallback.isEnabled = false
+        syncSelectionUi()
+    }
+
+    /** 全选按钮：第一次全选，选中全部后再次点击则全不选 */
+    private fun toggleSelectAll() {
+        val all = composeNotifications.value
+        if (all.isEmpty()) return
+        val selected = composeSelectedIds.value
+        composeSelectedIds.value = if (all.all { it.id in selected }) {
+            emptySet()
+        } else {
+            all.mapTo(HashSet()) { it.id }
+        }
+        syncSelectionUi()
+    }
+
+    private fun deleteSelectedNotifications() {
+        val ids = composeSelectedIds.value
+        if (ids.isEmpty()) return
+        viewModel.deleteNotifications(ids)
+        Toast.makeText(requireContext(), "已删除 ${ids.size} 条通知", Toast.LENGTH_SHORT).show()
+        exitSelectionMode()
+    }
+
+    private fun syncSelectionUi() {
+        updateFloatingToolbarVisibility(composeScrollOffsetPx > dp(8f))
     }
 
     // ------------------------- 顶栏入场动画（Dock 切页过渡） -------------------------
@@ -780,6 +939,10 @@ class HomeFragment : Fragment(), TopBarAnimatable {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        fabHeightAnimator?.cancel()
+        fabHeightAnimator = null
+        composeSelectionMode.value = false
+        composeSelectedIds.value = emptySet()
         composeCardHost = null
         _binding = null
     }

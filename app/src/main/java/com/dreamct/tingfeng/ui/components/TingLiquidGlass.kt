@@ -46,6 +46,10 @@ object TingLiquidGlassStyle {
     val refractionHeight = 18.dp
     val refractionAmount = 36.dp
 
+    /** 卡片液态玻璃：更宽的折射带 + 更大的边缘位移，强化玻璃边缘质感。 */
+    val cardRefractionHeight = 26.dp
+    val cardRefractionAmount = 64.dp
+
     const val LIGHT_TINT_ALPHA = 0.72f
     const val DARK_TINT_ALPHA = 0.52f
     const val BORDER_ALPHA = 0.5f
@@ -70,6 +74,10 @@ fun Modifier.tingLiquidGlass(
     refractionAmount: Dp = TingLiquidGlassStyle.refractionAmount,
     enableVibrancy: Boolean = true,
     enableLens: Boolean = true,
+    /** 折射的立体纵深：让边缘透镜更厚、更有玻璃体积感 */
+    lensDepthEffect: Boolean = false,
+    /** 色散：边缘折射带拆出 R/G/B 三通道偏移，呈现棱镜色边 */
+    lensDispersion: Boolean = false,
     enableBorder: Boolean = true
 ): Modifier {
     val surfaceTint = tint ?: if (isDark) {
@@ -85,7 +93,12 @@ fun Modifier.tingLiquidGlass(
                 if (enableVibrancy) vibrancy()
                 blur(blurRadius.toPx())
                 if (enableLens && Build.VERSION.SDK_INT >= 33) {
-                    lens(refractionHeight.toPx(), refractionAmount.toPx())
+                    lens(
+                        refractionHeight.toPx(),
+                        refractionAmount.toPx(),
+                        lensDepthEffect,
+                        lensDispersion
+                    )
                 }
             },
             onDrawSurface = {

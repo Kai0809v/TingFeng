@@ -5,13 +5,15 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,10 +52,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -94,7 +97,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.min
 
 enum class HomeEmptyState { NONE, NO_DATA, NO_RESULTS }
@@ -121,8 +123,12 @@ fun ComposeNotificationPanel(
     emptyState: HomeEmptyState = HomeEmptyState.NONE,
     emptyActionLabel: String = "去设置开启服务",
     onEmptyAction: () -> Unit = {},
+    /** 多选模式：长按卡片进入，卡片右侧让出复选框位置 */
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onEnterSelection: (NotificationLog) -> Unit = {},
+    onToggleSelection: (NotificationLog) -> Unit = {},
     onOpen: (NotificationLog) -> Unit,
-    onDismiss: (NotificationLog) -> Unit,
     onScroll: (frontPosition: Int, offsetPx: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -195,8 +201,11 @@ fun ComposeNotificationPanel(
                 styleVersion = styleVersion,
                 topInsetPx = topInsetPx.coerceAtLeast(0),
                 topClipDp = topClipDp,
+                selectionMode = selectionMode,
+                selectedIds = selectedIds,
+                onEnterSelection = onEnterSelection,
+                onToggleSelection = onToggleSelection,
                 onOpen = onOpen,
-                onDismiss = onDismiss,
                 onScroll = onScroll,
                 modifier = Modifier.fillMaxSize()
             )
@@ -270,8 +279,11 @@ private fun ComposeCardStack(
     styleVersion: Int,
     topInsetPx: Int,
     topClipDp: Float,
+    selectionMode: Boolean,
+    selectedIds: Set<Long>,
+    onEnterSelection: (NotificationLog) -> Unit,
+    onToggleSelection: (NotificationLog) -> Unit,
     onOpen: (NotificationLog) -> Unit,
-    onDismiss: (NotificationLog) -> Unit,
     onScroll: (Int, Float) -> Unit,
     modifier: Modifier
 ) {
@@ -404,8 +416,11 @@ private fun ComposeCardStack(
                     secondary = secondary,
                     styleVersion = styleVersion,
                     folded = folded,
+                    selectionMode = selectionMode,
+                    selected = log.id in selectedIds,
                     onOpen = { onOpen(log) },
-                    onDismiss = { onDismiss(log) },
+                    onLongPress = { onEnterSelection(log) },
+                    onToggleSelection = { onToggleSelection(log) },
                     modifier = Modifier
                         .offset {
                             IntOffset(
@@ -513,6 +528,7 @@ private fun stackPlacements(
     return output
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ComposeNotificationCard(
     log: NotificationLog,
@@ -527,8 +543,11 @@ private fun ComposeNotificationCard(
     secondary: Color,
     styleVersion: Int,
     folded: Boolean,
+    selectionMode: Boolean,
+    selected: Boolean,
     onOpen: () -> Unit,
-    onDismiss: () -> Unit,
+    onLongPress: () -> Unit,
+    onToggleSelection: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -541,10 +560,10 @@ private fun ComposeNotificationCard(
     val presetColors = remember(styleVersion) { preset.colors.map { Color(it) } }
     val liquid = style == CardStyleEngine.TYPE_LIQUID
     // 毛玻璃：blur + 75% 表面，保证正文可读；
-    // 液态玻璃：更低不透明度（约 63%~66%）+ vibrancy/lens 折射 + 白色内衬/高光边框。
+    // 液态玻璃：约 45% 内衬，保留足够的背景透出与折射，突出玻璃质感。
     val glassSurface = if (dark) Color(0xC021262D) else Color(0xC0F7FAFD)
     val foldedGlassSurface = if (dark) Color(0xFF23272C) else Color(0xFFF2F5F9)
-    val liquidSurface = if (dark) Color(0xA6222A33) else Color(0xA8FFFFFF)
+    val liquidSurface = if (dark) Color(0x73222A33) else Color(0x73FFFFFF)
     val foldedLiquidSurface = if (dark) Color(0xFF252B33) else Color(0xFFF4F7FB)
     val expandedSurface = if (liquid) liquidSurface else glassSurface
     val foldedSurface = if (liquid) foldedLiquidSurface else foldedGlassSurface
@@ -567,9 +586,9 @@ private fun ComposeNotificationCard(
     val cardModifier = when (style) {
         CardStyleEngine.TYPE_GLASS, CardStyleEngine.TYPE_LIQUID -> {
             val surfaceColor = lerp(foldedSurface, expandedSurface, glassAmount)
-            // 折叠 peek 也使用玻璃材质；不透明度略高，保证细条仍可读
+            // 折叠 peek 也使用玻璃材质；保留一定不透明度，保证细条仍可读
             val tintColor = if (folded && glassAmount <= 0.5f) {
-                foldedSurface.copy(alpha = 0.72f)
+                foldedSurface.copy(alpha = 0.64f)
             } else {
                 surfaceColor
             }
@@ -579,8 +598,21 @@ private fun ComposeNotificationCard(
                 isDark = dark,
                 tint = tintColor,
                 blurRadius = TingLiquidGlassStyle.blurRadius,
+                // 液态玻璃卡片：更宽的折射带 + 更强位移 + 纵深 + 色散
+                refractionHeight = if (liquid) {
+                    TingLiquidGlassStyle.cardRefractionHeight
+                } else {
+                    TingLiquidGlassStyle.refractionHeight
+                },
+                refractionAmount = if (liquid) {
+                    TingLiquidGlassStyle.cardRefractionAmount
+                } else {
+                    TingLiquidGlassStyle.refractionAmount
+                },
                 enableVibrancy = liquid,
-                enableLens = liquid && !folded
+                enableLens = liquid && !folded,
+                lensDepthEffect = liquid,
+                lensDispersion = liquid
             )
         }
         CardStyleEngine.TYPE_GRADIENT -> Modifier.background(Brush.linearGradient(presetColors), shape)
@@ -594,9 +626,6 @@ private fun ComposeNotificationCard(
         else -> Color.White
     }
     val icon = remember(log.packageName) { loadIcon(context, log.packageName) }
-    var horizontalDrag by remember(log.id) { mutableFloatStateOf(0f) }
-    var cardWidthPx by remember(log.id) { mutableFloatStateOf(0f) }
-    val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -604,13 +633,21 @@ private fun ComposeNotificationCard(
         animationSpec = tween(120),
         label = "cardPress"
     )
-    val reveal = if (cardWidthPx > 0f) {
-        (abs(horizontalDrag) / cardWidthPx).coerceIn(0f, 1f)
-    } else 0f
+    // 多选模式下卡片内容收窄，给右侧复选框留出空间（带过渡动画）
+    val showSelection = selectionMode && !folded
+    val selectionInset by animateDpAsState(
+        targetValue = if (showSelection) 40.dp else 0.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "selectionInset"
+    )
+    val checkboxAlpha by animateFloatAsState(
+        targetValue = if (showSelection) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "checkboxAlpha"
+    )
 
     Box(
         modifier
-            .onSizeChanged { cardWidthPx = it.width.toFloat() }
             .clip(shape)
     ) {
         // 玻璃采样源（位于最底层，绘制在玻璃之前）：
@@ -653,28 +690,10 @@ private fun ComposeNotificationCard(
             }
         }
 
-        // 滑动删除时露出的底层：随位移增加红色底与「删除」提示
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(tokens.errorContainer.copy(alpha = 0.9f * reveal))
-        ) {
-            Text(
-                text = "删除",
-                color = tokens.onErrorContainer,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .align(if (horizontalDrag > 0f) Alignment.CenterStart else Alignment.CenterEnd)
-                    .padding(horizontal = 20.dp)
-            )
-        }
-
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationX = horizontalDrag
                     scaleX = pressScale
                     scaleY = pressScale
                 }
@@ -687,45 +706,25 @@ private fun ComposeNotificationCard(
                         Modifier
                     }
                 )
-                .clickable(
+                .then(
+                    // 选中态描边
+                    if (selected) {
+                        Modifier.border(2.dp, tokens.primary.copy(alpha = 0.9f), shape)
+                    } else {
+                        Modifier
+                    }
+                )
+                .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
-                    onClick = onOpen
+                    onLongClick = {
+                        if (selectionMode) onToggleSelection() else onLongPress()
+                    },
+                    onClick = {
+                        if (selectionMode) onToggleSelection() else onOpen()
+                    }
                 )
-                .pointerInput(log.id) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, amount ->
-                            change.consume()
-                            horizontalDrag += amount
-                        },
-                        onDragEnd = {
-                            val width = size.width.coerceAtLeast(1)
-                            if (abs(horizontalDrag) > width * 0.28f) {
-                                val target = if (horizontalDrag > 0f) width.toFloat() else -width.toFloat()
-                                scope.launch {
-                                    animate(horizontalDrag, target, animationSpec = tween(180)) { value, _ ->
-                                        horizontalDrag = value
-                                    }
-                                    onDismiss()
-                                }
-                            } else {
-                                scope.launch {
-                                    animate(horizontalDrag, 0f, animationSpec = tween(160)) { value, _ ->
-                                        horizontalDrag = value
-                                    }
-                                }
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch {
-                                animate(horizontalDrag, 0f, animationSpec = tween(120)) { value, _ ->
-                                    horizontalDrag = value
-                                }
-                            }
-                        }
-                    )
-                }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(start = 14.dp, end = 14.dp + selectionInset, top = 12.dp, bottom = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.Top) {
                 if (icon != null) {
@@ -791,6 +790,31 @@ private fun ComposeNotificationCard(
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
+            }
+        }
+
+        // 多选复选框：从右侧淡入并轻微放大，与内容收窄动画同步
+        if (checkboxAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp)
+                    .graphicsLayer {
+                        alpha = checkboxAlpha
+                        val s = 0.72f + 0.28f * checkboxAlpha
+                        scaleX = s
+                        scaleY = s
+                    }
+            ) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = tokens.primary,
+                        checkmarkColor = tokens.onPrimary,
+                        uncheckedColor = tokens.onSurfaceVariant.copy(alpha = 0.55f)
+                    )
+                )
             }
         }
     }

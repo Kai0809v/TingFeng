@@ -15,3 +15,7 @@ LICENSE
 app/release/
 # 截图工具临时目录
 .screenshots/
+# JVM / Gradle 守护进程崩溃日志
+hs_err_pid*.log
+replay_pid*.log
+*.hprof

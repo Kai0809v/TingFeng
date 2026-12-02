@@ -15,6 +15,7 @@ object TingConfig {
     private const val KEY_CARD_STYLE_TYPE = "card_style_type"
     private const val KEY_CARD_GRADIENT_ID = "card_gradient_id"
     private const val KEY_CARD_LIQUID_GLOSS = "card_liquid_gloss"
+    private const val KEY_DETAIL_STYLE = "detail_style"
     private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
     private const val KEY_BLOCKED_KEYWORDS = "blocked_keywords"
     private const val KEY_APP_THEME = "app_theme"
@@ -151,6 +152,27 @@ object TingConfig {
     fun cardGradientId(context: Context): String {
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(KEY_CARD_GRADIENT_ID, "dawn") ?: "dawn"
+    }
+
+    // ------------------------- 卡片详情展示样式 -------------------------
+
+    /** 抽屉型：从屏幕底部滑出的 BottomSheet */
+    const val DETAIL_STYLE_SHEET = "sheet"
+
+    /** 对话框型：屏幕居中弹出的对话框 */
+    const val DETAIL_STYLE_DIALOG = "dialog"
+
+    @JvmStatic
+    fun setDetailStyle(context: Context, value: String) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit { putString(KEY_DETAIL_STYLE, value) }
+    }
+
+    @JvmStatic
+    fun detailStyle(context: Context): String {
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_DETAIL_STYLE, DETAIL_STYLE_SHEET) ?: DETAIL_STYLE_SHEET
+        return if (raw == DETAIL_STYLE_DIALOG) raw else DETAIL_STYLE_SHEET
     }
 
     // ------------------------- 通知过滤 -------------------------

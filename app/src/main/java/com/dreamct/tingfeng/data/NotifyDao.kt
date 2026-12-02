@@ -98,6 +98,10 @@ interface NotifyDao {
     @Query("DELETE FROM notification_logs WHERE id = :id")
     suspend fun deleteById(id: Long): Int
 
+    /** 根据ID批量删除（多选删除） */
+    @Query("DELETE FROM notification_logs WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>): Int
+
     /** 根据包名删除记录 */
     @Query("DELETE FROM notification_logs WHERE packageName = :packageName")
     suspend fun deleteByPackageName(packageName: String): Int

@@ -50,8 +50,9 @@
   展开/收缩两种状态位置一致。
 - [x] 页面内容不再在顶栏/ Dock 处被 Y 轴裁切：卡片与滚动内容延伸到悬浮层下方，
   由顶栏与 Dock 的玻璃实时采样；早期 `clipToPadding`/`topClipDp` 收紧方案已移除。
-- [x] 液态玻璃下主页 `HFConfig.stackDockReserveDp` 降为 40dp（风笺仍为 88dp），
-  卡片堆叠延伸到 Dock 下方，Dock 能采样到折叠卡片。
+- [x] 主页 `HFConfig.stackDockReserveDp` 两种风格统一为 40dp，
+  卡片堆叠折叠区延伸到 Dock 上沿，风笺与液态玻璃的列表折叠位置一致，
+  液态玻璃下 Dock 能采样到折叠卡片。
 
 ### 2.3 统一玻璃材质（TingLiquidGlass）
 

@@ -208,6 +208,27 @@
             android:gravity="center"
             android:padding="8dp">
 
+            <!-- 多选模式：全选 / 全不选 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/select_all"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Widget.Material3.Button.IconButton"
+                app:icon="@drawable/ic_select_all"
+                android:visibility="gone"
+                android:contentDescription="全选" />
+
+            <!-- 多选模式：删除选中 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/delete_selected"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Widget.Material3.Button.IconButton"
+                app:icon="@drawable/ic_delete"
+                app:iconTint="?attr/colorError"
+                android:visibility="gone"
+                android:contentDescription="删除选中" />
+
             <!-- 操作图标 1 没有checkable默认false-->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/go_upon"

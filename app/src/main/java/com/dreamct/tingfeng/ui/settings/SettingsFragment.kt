@@ -1,5 +1,6 @@
 package com.dreamct.tingfeng.ui.settings
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -10,6 +11,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -19,6 +21,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnAttach
@@ -87,6 +90,10 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
     // 状态栏高度（systemBars.top，含挖孔）：顶栏负 margin 越界延伸进状态栏区域
     private var statusBarTop = 0
     private lateinit var styleSpec: TingStyleSpec
+
+    /** 液态玻璃下折叠面板的高度动画；按 View 记录，连续点击时取消上一段动画 */
+    private val collapsibleAnimators = mutableMapOf<View, ValueAnimator>()
+    private val collapsibleTokens = mutableMapOf<View, Int>()
 
     // 顶栏玻璃共享采样层（页面内容 + 背景）
     private val liquidBackdrop = mutableStateOf<LayerBackdrop?>(null)
@@ -230,6 +237,9 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
 
         // ------------------------- 通知过滤（高级设置入口） -------------------------
         setupFilterEntry()
+
+        // ------------------------- 卡片详情样式（抽屉 / 对话框） -------------------------
+        setupDetailStyleSection()
 
         // ------------------------- 服务监控（由 Home 顶栏迁移） -------------------------
         // 注册监听器前先武装防护标志：导航返回时系统会在 onResume 之前恢复视图状态
@@ -482,6 +492,86 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics
     ).toInt()
 
+    /**
+     * 折叠面板的展开 / 收起动画。
+     *
+     * 风笺：沿用 TransitionManager（ChangeBounds + Fade）驱动整页重排。
+     * 液态玻璃：设置页内容被包进 ComposeView 的 AndroidView，
+     * ChangeBounds 无法跨 AndroidView 驱动布局动画（只剩 Fade 生效，
+     * 面板会瞬间撑开），因此改为直接对目标 View 的高度做 ValueAnimator 动画。
+     */
+    private fun animateCollapsible(view: View, expand: Boolean) {
+        if (!styleSpec.glassChrome) {
+            TransitionManager.beginDelayedTransition(binding.root)
+            view.visibility = if (expand) View.VISIBLE else View.GONE
+            return
+        }
+        collapsibleAnimators.remove(view)?.cancel()
+        val token = (collapsibleTokens[view] ?: 0) + 1
+        collapsibleTokens[view] = token
+
+        if (expand) {
+            if (view.visibility == View.VISIBLE &&
+                view.height > 0 &&
+                view.layoutParams.height == ViewGroup.LayoutParams.WRAP_CONTENT
+            ) {
+                view.alpha = 1f
+                return
+            }
+            view.visibility = View.VISIBLE
+            view.alpha = 0f
+            view.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            view.requestLayout()
+            // 先完成一次布局拿到展开后的完整高度，再从 0 高度平滑展开
+            view.post {
+                if (_binding == null || collapsibleTokens[view] != token) return@post
+                val targetHeight = view.height.coerceAtLeast(0)
+                view.layoutParams.height = 0
+                view.requestLayout()
+                val animator = ValueAnimator.ofInt(0, targetHeight).apply {
+                    duration = 220L
+                    interpolator = DecelerateInterpolator(1.6f)
+                    addUpdateListener { anim ->
+                        view.layoutParams.height = anim.animatedValue as Int
+                        view.alpha = anim.animatedFraction.coerceIn(0f, 1f)
+                        view.requestLayout()
+                    }
+                    doOnEnd {
+                        if (collapsibleTokens[view] != token) return@doOnEnd
+                        view.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        view.alpha = 1f
+                        view.requestLayout()
+                        collapsibleAnimators.remove(view)
+                    }
+                }
+                collapsibleAnimators[view] = animator
+                animator.start()
+            }
+        } else {
+            if (view.visibility != View.VISIBLE) return
+            val startHeight = view.height.coerceAtLeast(0)
+            val animator = ValueAnimator.ofInt(startHeight, 0).apply {
+                duration = 180L
+                interpolator = AccelerateInterpolator()
+                addUpdateListener { anim ->
+                    view.layoutParams.height = anim.animatedValue as Int
+                    view.alpha = 1f - anim.animatedFraction
+                    view.requestLayout()
+                }
+                doOnEnd {
+                    if (collapsibleTokens[view] != token) return@doOnEnd
+                    view.visibility = View.GONE
+                    view.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    view.alpha = 1f
+                    view.requestLayout()
+                    collapsibleAnimators.remove(view)
+                }
+            }
+            collapsibleAnimators[view] = animator
+            animator.start()
+        }
+    }
+
     /** 更新透明度百分比显示 */
     private fun updateAlphaText(value: Float) {
         binding.wallpaperAlphaText.text = "${(value.coerceIn(0f, 1f) * 100f).toInt()}%"
@@ -556,9 +646,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         // 展开 / 折叠（过渡动画 + 箭头旋转指示）
         binding.cardStyleHeader.setOnClickListener {
             cardStyleExpanded = !cardStyleExpanded
-            TransitionManager.beginDelayedTransition(binding.root)
-            binding.cardStylePanel.visibility =
-                if (cardStyleExpanded) View.VISIBLE else View.GONE
+            animateCollapsible(binding.cardStylePanel, cardStyleExpanded)
             binding.cardStyleChevron.animate()
                 .rotation(if (cardStyleExpanded) 180f else 0f)
                 .setDuration(200L)
@@ -576,9 +664,10 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             }
             TingConfig.setCardStyleType(context, newType)
             // 渐变色卡列表在"渐变配色"选项正下方展开 / 折叠（过渡动画）
-            TransitionManager.beginDelayedTransition(binding.root)
-            binding.gradientList.visibility =
-                if (newType == CardStyleEngine.TYPE_GRADIENT) View.VISIBLE else View.GONE
+            animateCollapsible(
+                binding.gradientList,
+                newType == CardStyleEngine.TYPE_GRADIENT
+            )
             updateCardStyleSummary(newType)
             refreshStylePreview()
             refreshHomeCards()
@@ -626,7 +715,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                     topClipDp = 0f,
                     // 卡片上方留出与下方对称的呼吸空间（面板高 = 卡片 108 + 12 × 2）
                     topInsetPx = (12f * context.resources.displayMetrics.density).toInt(),
-                    onOpen = {}, onDismiss = {}, onScroll = { _, _ -> },
+                    onOpen = {}, onScroll = { _, _ -> },
                     modifier = Modifier
                         .height(132.dp)
                         // 预览底板跟着卡片一起收圆角，避免外方内圆
@@ -745,6 +834,39 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             else -> "动态颜色"
         }
         binding.cardStyleSummary.text = "当前：$name"
+    }
+
+    // ------------------------- 卡片详情样式（抽屉 / 对话框） -------------------------
+
+    private fun setupDetailStyleSection() {
+        updateDetailStyleSummary()
+        binding.detailStyleEntry.setOnClickListener { showDetailStyleDialog() }
+    }
+
+    private fun updateDetailStyleSummary() {
+        binding.detailStyleSummary.text =
+            if (TingConfig.detailStyle(requireContext()) == TingConfig.DETAIL_STYLE_DIALOG) {
+                "对话框型（屏幕居中弹出）"
+            } else {
+                "抽屉型（底部滑出）"
+            }
+    }
+
+    /** 选择点击卡片时的详情展示方式：抽屉型（BottomSheet）/ 对话框型 */
+    private fun showDetailStyleDialog() {
+        val context = requireContext()
+        val styleIds = arrayOf(TingConfig.DETAIL_STYLE_SHEET, TingConfig.DETAIL_STYLE_DIALOG)
+        val labels = arrayOf("抽屉型（底部滑出）", "对话框型（屏幕居中弹出）")
+        val checked = styleIds.indexOf(TingConfig.detailStyle(context)).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(context)
+            .setTitle("卡片详情样式")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                TingConfig.setDetailStyle(context, styleIds[which])
+                updateDetailStyleSummary()
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     // ------------------------- 通知过滤（屏蔽应用 / 关键词） -------------------------
@@ -1320,6 +1442,9 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        collapsibleAnimators.values.forEach { it.cancel() }
+        collapsibleAnimators.clear()
+        collapsibleTokens.clear()
         stylePreviewCard = null
         stylePreviewCompose = null
         _binding = null
