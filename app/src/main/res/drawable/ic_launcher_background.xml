@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 背景层：108dp 满幅并四周各出血 6dp（-6 ~ 114），整层不透明、无透明边。
+     这样 Launcher 把它铺成 1x2 / 2x1 / 2x2 的格子时不会露出空隙。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -6,23 +8,24 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <path android:pathData="M0,0h108v108h-108z">
+    <!-- 天空：铺满出血区 -->
+    <path android:pathData="M-6,-6 H114 V114 H-6 Z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="0"
-                android:startY="0"
-                android:endX="108"
-                android:endY="108">
-
-                <item
-                    android:color="@color/ic_launcher_bg_start"
-                    android:offset="0.0" />
-
-                <item
-                    android:color="@color/ic_launcher_bg_end"
-                    android:offset="1.0" />
+            <gradient android:type="linear" android:startX="54" android:startY="-6" android:endX="54" android:endY="114">
+                <item android:color="#CBE8F8" android:offset="0" />
+                <item android:color="#F0F9FD" android:offset="0.6" />
+                <item android:color="#F8FCFE" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
+
+    <!-- 远山（最浅），同样铺到出血区，横向可安全拉伸 -->
+    <path android:fillColor="#DDEFF8"
+        android:pathData="M-6,70 C8,66 20,64 34,66.5 C48,69 60,74 74,71 C88,68 102,64.5 114,66.5 L114,114 L-6,114 Z" />
+    <!-- 中景山脊 -->
+    <path android:fillColor="#B8D9EC"
+        android:pathData="M-6,79 C8,74 20,71 34,73.5 C48,76 60,81.5 74,79.5 C88,77.5 100,73 114,74.5 L114,114 L-6,114 Z" />
+    <!-- 近景山脊 -->
+    <path android:fillColor="#92BEDB"
+        android:pathData="M-6,88 C8,83 20,80 34,82.5 C48,85 60,90 74,88 C88,86.5 100,82 114,84 L114,114 L-6,114 Z" />
 </vector>

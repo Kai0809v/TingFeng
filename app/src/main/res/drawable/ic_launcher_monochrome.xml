@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 单色层（Android 13+ 主题图标）：纯单色、无渐变、无半透明，只有剪影。
+     位置与 ic_launcher_foreground 用完全相同的 group 变换，保证主题模式与普通模式尺寸一致。
+     铃身上的扁 S 云带在单色模式下会与铃身同色合并、失去轮廓，因此这里不画。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group android:scaleX="0.68" android:scaleY="0.68"
+        android:translateX="163.84" android:translateY="153">
+
+        <!-- 铃身剪影 -->
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M512,230 C414,230 352,302 347,399 C344,483 332,556 282,611 C267,628 278,650 301,650 H723 C746,650 757,628 742,611 C692,556 680,483 677,399 C672,302 610,230 512,230 Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M483,218 A29,29 0,1 0,541 218 A29,29 0,1 0,483 218 Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M454,681 C462,729 481,753 512,753 C543,753 562,729 570,681 Z" />
+
+        <!-- 铃身上的扁 S 云带与铃身同色，单色下会完全合并、失去形态，因此这里只留铃身剪影 -->
+
+        <!-- 历史时钟（与铃身之间留有明显间距，避免着色后粘连） -->
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="20"
+            android:pathData="M802,707 A75,75 0,1 0,802 857 A75,75 0,1 0,802 707 Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="18" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M802,733 V782 L836,805" />
+    </group>
+</vector>

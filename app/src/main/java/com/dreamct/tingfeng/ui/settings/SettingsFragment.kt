@@ -1,6 +1,7 @@
 package com.dreamct.tingfeng.ui.settings
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -24,6 +25,8 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnAttach
+import androidx.core.view.doOnNextLayout
+import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -44,6 +47,7 @@ import com.dreamct.tingfeng.ui.navigation.TopBarAnimatable
 import com.dreamct.tingfeng.ui.theme.TingTheme
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
 import com.dreamct.tingfeng.utilities.applyStatusBarIconAppearance
+import com.dreamct.tingfeng.utilities.resolveStatusBarTop
 import com.dreamct.tingfeng.utilities.hasNotificationAccessPermission
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.R as MaterialR
@@ -134,6 +138,11 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             clipChildren = false
             clipToPadding = false
         }
+
+        // 主题切换 recreate 的首帧可能拿不到 insets 分发：先同步解析状态栏高度，
+        // 让顶栏第一帧就延伸到状态栏后面（否则要重新进页才恢复）
+        statusBarTop.intValue = resolveStatusBarTop(requireActivity())
+
         val compose = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
@@ -151,16 +160,23 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             }
         }
         composeView = compose
+        // 首帧即按同步解析出的状态栏高度越界：上下各负一个状态栏高度
+        val initialTop = statusBarTop.intValue
         root.addView(
             compose,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            ).apply {
+                topMargin = -initialTop
+                bottomMargin = -initialTop
+            }
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            statusBarTop.intValue = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+            // 首帧可能先收到一次 0 值分发：忽略非正值，保留创建时同步解析的高度
+            val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+            if (top > 0) statusBarTop.intValue = top
             applyComposeGeometry()
             insets
         }
@@ -176,8 +192,8 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             ViewCompat.requestApplyInsets(v)
             v.post {
                 ViewCompat.getRootWindowInsets(v)?.let { insets ->
-                    statusBarTop.intValue =
-                        insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+                    val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+                    if (top > 0) statusBarTop.intValue = top
                     applyComposeGeometry()
                 }
             }
@@ -644,6 +660,30 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         refreshKeywordRows()
         // 面板内的屏蔽/关键词改动在关闭后同步回设置页摘要
         dialog.setOnDismissListener { configVersion.intValue++ }
+
+        // 键盘弹出时把面板内容区垫高到键盘上方，并滚动到关键词输入框：
+        // Material 的 BottomSheetDialog 只处理系统栏 insets，不处理 IME，
+        // 面板高度不收缩时底部的关键词输入框会被键盘整块遮住。
+        val scroll = sheet as NestedScrollView
+        dialog.setOnShowListener {
+            val decor = dialog.window?.decorView ?: return@setOnShowListener
+            ViewCompat.setOnApplyWindowInsetsListener(decor) { _, insets ->
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                if (scroll.paddingBottom != ime) {
+                    scroll.setPadding(0, 0, 0, ime)
+                    if (ime > 0) {
+                        scroll.doOnNextLayout {
+                            input.requestRectangleOnScreen(
+                                Rect(0, 0, input.width, input.height),
+                                true
+                            )
+                        }
+                    }
+                }
+                insets
+            }
+        }
+
         TingLiquidGlassDialog.applyGlass(dialog)
         dialog.show()
     }

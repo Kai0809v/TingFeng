@@ -58,8 +58,8 @@ data class TingStyleSpec(
                 panelCornerDp = 22f,
                 rowHeightDp = 64f,
                 headerExpandedDp = 136f,
-                // 76dp：给「日期 + 摘要 + 状态胶囊」留足高度，并在压缩态多留 4dp 下边距
-                headerCollapsedDp = 76f,
+                // 80dp：给「日期 + 摘要 + 状态胶囊」留足高度，压缩态下边距再放宽 4dp
+                headerCollapsedDp = 80f,
                 horizontalPaddingDp = 16f,
                 sectionSpacingDp = 24f,
                 glassChrome = false,
@@ -81,7 +81,7 @@ data class TingStyleSpec(
                 panelCornerDp = 22f,
                 rowHeightDp = 64f,
                 headerExpandedDp = 136f,
-                headerCollapsedDp = 76f,
+                headerCollapsedDp = 80f,
                 horizontalPaddingDp = 16f,
                 sectionSpacingDp = 24f,
                 glassChrome = true,

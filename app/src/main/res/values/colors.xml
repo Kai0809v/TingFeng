@@ -2,7 +2,7 @@
 <resources>
     <color name="AndroidGreen">#3DDC84</color>
 
-    <color name="blue">#00E5FF</color>
+    <color name="blue">#16877F</color>
     <color name="blue_light">#84FFFF</color>
     <color name="blue_light2">#4FC3F7</color>
     <color name="blue_qq">#0099FF</color>
@@ -11,8 +11,8 @@
     <color name="blue_dark2">#0D47A1</color>
     <color name="blue_to_white">#E1F5FE</color>
     <!-- 启动器背景颜色 -->
-    <color name="ic_launcher_bg_start">#2979FF</color>
-    <color name="ic_launcher_bg_end">#00E5FF</color>
+    <color name="ic_launcher_bg_start">#124C52</color>
+    <color name="ic_launcher_bg_end">#16877F</color>
     <color name="day_black_night_white">#000000</color>
 
     <!-- 背景色 -->

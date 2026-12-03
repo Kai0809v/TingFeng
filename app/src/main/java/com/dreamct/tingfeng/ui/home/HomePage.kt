@@ -276,6 +276,10 @@ private fun HomeTopBar(
     val date = remember { SimpleDateFormat("M月d日", Locale.CHINA).format(Date()) }
     val weekday = remember { SimpleDateFormat("E", Locale.CHINA).format(Date()) }
     val overlineAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
+    // overline 在 progress≈0.45 时已完全淡出；折叠后段同步收起它的占位高度，
+    // 否则不可见的 overline 仍占据顶部空间，把摘要行/状态胶囊压向顶栏下边缘
+    val overlineSpaceFactor = 1f - ((progress - 0.45f) / 0.55f).coerceIn(0f, 1f)
+    val overlineHeightDp = with(density) { tokens.overlineStyle.lineHeight.toDp() }
     val weekdayAlpha = 1f - progress
     val titleExpandedSp = when (variant) {
         TingHeaderVariant.EDITORIAL -> 34f
@@ -396,10 +400,12 @@ private fun HomeTopBar(
                             },
                             color = tokens.primary,
                             style = tokens.overlineStyle.copy(fontWeight = FontWeight.Bold),
-                            modifier = Modifier.alpha(overlineAlpha),
+                            modifier = Modifier
+                                .alpha(overlineAlpha)
+                                .height(overlineHeightDp * overlineSpaceFactor),
                             maxLines = 1
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(2.dp * overlineSpaceFactor))
                     }
                     if (variant == TingHeaderVariant.EDITORIAL) {
                         Row(
