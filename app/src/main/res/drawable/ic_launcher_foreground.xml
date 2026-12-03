@@ -1,26 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 前景层：单一 group 统一缩放（画布 1024，等效 0.68），内容包围盒约 60dp x 49dp，居中落在 66dp 安全区内。
+     之前嵌套 1.38 / 0.55 / 0.76 三层补偿，合成后内容只有约 50dp，2x1 / 2x2 时主体偏小且四周留白不均。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-  <group android:scaleX="0.55"
-      android:scaleY="0.55"
-      android:translateX="230.4"
-      android:translateY="230.4">
+    <group android:scaleX="0.68" android:scaleY="0.68"
+        android:translateX="163.84" android:translateY="153">
 
-      <path
-          android:fillColor="@color/white"
-          android:pathData="M512,128v64H256a64,64 0,0 0,-64 64v512a64,64 0,0 0,64 64h512a64,64 0,0 0,64 -64V512h64v256a128,128 0,0 1,-128 128H256a128,128 0,0 1,-128 -128V256a128,128 0,0 1,128 -128z"/>
+        <!-- 铃身后的祥云：四叠云头 + 云尾，中段被铃身遮住，只在两侧露出云头 -->
+        <path android:fillColor="#00000000" android:strokeColor="#A9D9EE" android:strokeWidth="26" android:strokeAlpha="0.9" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M196,614 L240,614 A46,46 0 0 1 332,614 A50,50 0 0 1 432,614 A52,52 0 0 1 534,614 A50,50 0 0 1 634,614 A46,46 0 0 1 726,614 L770,614" />
 
-      <path
-          android:fillColor="@color/white"
-          android:pathData="M768,384a128,128 0,1 0,0 -256a128,128 0,0 0,0 256m0,64a192,192 0,1 1,0 -384a192,192 0,0 1,0 384"/>
+        <!-- 铃身 -->
+        <path android:pathData="M512,230 C414,230 352,302 347,399 C344,483 332,556 282,611 C267,628 278,650 301,650 H723 C746,650 757,628 742,611 C692,556 680,483 677,399 C672,302 610,230 512,230 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="347" android:startY="230" android:endX="677" android:endY="650">
+                    <item android:color="#397FCB" android:offset="0" />
+                    <item android:color="#1754A2" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#286BB8" android:pathData="M483,218 A29,29 0,1 0,541 218 A29,29 0,1 0,483 218 Z" />
+        <path android:fillColor="#2364AE" android:pathData="M454,681 C462,729 481,753 512,753 C543,753 562,729 570,681 Z" />
 
-      <path
-          android:fillColor="@color/white"
-          android:pathData="
-              M320,600 h200 a24,24 0 0 1 0,48 h-200 a24,24 0 0 1 0,-48 z
-              M320,700 h380 a24,24 0 0 1 0,48 h-380 a24,24 0 0 1 0,-48 z
-          "/>
-  </group>
+        <!-- 铃身上的祥云：三叠云头 + 云尾，落在铃腰到铃口之间，两端云尾收在铃身轮廓内 -->
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="26" android:strokeAlpha="0.96" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M356,586 L392,586 A42,42 0 0 1 476,586 A46,46 0 0 1 566,586 A42,42 0 0 1 650,586 L666,586" />
+
+        <!-- 历史时钟 -->
+        <path android:fillColor="#00000000" android:strokeColor="#174D70" android:strokeWidth="20" android:pathData="M802,707 A75,75 0,1 0,802 857 A75,75 0,1 0,802 707 Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#174D70" android:strokeWidth="18" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M802,733 V782 L836,805" />
+    </group>
 </vector>

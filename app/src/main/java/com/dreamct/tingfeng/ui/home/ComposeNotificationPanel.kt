@@ -4,11 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.drawable.Drawable
 import android.os.Build
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -300,6 +303,10 @@ private fun ComposeCardStack(
     // 惯性滑动与回顶动画共用一个 Job：新手势 / 新的回顶请求到来时先取消旧动画
     val scrollAnim = remember { ScrollAnimHolder() }
     val scrollScope = rememberCoroutineScope()
+    // 惯性使用与 RecyclerView / LazyColumn 同源的 spline 衰减：
+    // 速度越快滑得越远、尾段越自然；旧的固定 420ms tween 在高速滑动时
+    // 像被恒定力度拽住，产生明显的阻尼感。
+    val flingDecay = rememberSplineBasedDecay<Float>()
 
     // 回到顶部：沿用旧 View 版的策略——距离太远（超过 20 条）时先跳过中间卡片，
     // 只保留最后一小段位移动画，既能看到回顶动效又不用等太久。
@@ -354,19 +361,19 @@ private fun ComposeCardStack(
                 onDragEnd = {
                     val velocity = velocityTracker.calculateVelocity().y
                     val maxOffset = maxOffsetNow()
-                    // 手指抬起后按速度做惯性滑动：按速度推算目标位移，再缓出到位
+                    // 手指抬起后按速度做惯性滑动：沿用平台 spline 衰减曲线，
+                    // 速度越高惯性越长、越远（不再用固定时长的缓出动画）。
                     if (maxOffset > 0 && kotlin.math.abs(velocity) > 120f) {
-                        val projected = (scrollOffset - velocity * 0.18f)
-                            .coerceIn(0f, maxOffset.toFloat())
                         scrollAnim.job = scrollScope.launch {
-                            animate(
+                            AnimationState(
                                 initialValue = scrollOffset,
-                                targetValue = projected,
-                                animationSpec = tween(
-                                    durationMillis = 420,
-                                    easing = FastOutSlowInEasing
-                                )
-                            ) { value, _ -> scrollOffset = value }
+                                initialVelocity = -velocity
+                            ).animateDecay(flingDecay) {
+                                val clamped = value.coerceIn(0f, maxOffset.toFloat())
+                                scrollOffset = clamped
+                                // 触顶 / 触底后立即终止，避免动画空转
+                                if (clamped != value) cancelAnimation()
+                            }
                         }
                     }
                 },

@@ -1,7 +1,7 @@
 <resources>
     <!-- 启动器背景颜色 -->
-    <color name="ic_launcher_bg_start">#1A237E</color>
-    <color name="ic_launcher_bg_end">#006064</color>
+    <color name="ic_launcher_bg_start">#102F38</color>
+    <color name="ic_launcher_bg_end">#145C5A</color>
     <color name="day_black_night_white">#E2E2E9</color>
 
     <!-- 基础主题暗色 = 深海蓝调（DeepOcean）暗色调色板（默认主题，零覆盖、冷启动一致）；

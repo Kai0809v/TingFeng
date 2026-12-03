@@ -32,6 +32,7 @@ import com.dreamct.tingfeng.ui.navigation.TopBarAnimatable
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
 import com.dreamct.tingfeng.utilities.applyStatusBarIconAppearance
 import com.dreamct.tingfeng.utilities.hasNotificationAccessPermission
+import com.dreamct.tingfeng.utilities.resolveStatusBarTop
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -108,6 +109,10 @@ class HomeFragment : Fragment(), TopBarAnimatable {
             clipToPadding = false
         }
 
+        // 主题切换 recreate 的首帧可能拿不到 insets 分发：先同步解析状态栏高度，
+        // 让顶栏第一帧就延伸到状态栏后面（否则要重新进页才恢复）
+        statusBarTop.intValue = resolveStatusBarTop(requireActivity())
+
         val compose = ComposeView(ctx).apply {
             setViewCompositionStrategy(
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
@@ -154,16 +159,24 @@ class HomeFragment : Fragment(), TopBarAnimatable {
             }
         }
         composeView = compose
+        // 首帧即按同步解析出的状态栏高度越界：上下各负一个状态栏高度，
+        // 后续 insets 变化由 applyComposeGeometry 校正
+        val initialTop = statusBarTop.intValue
         root.addView(
             compose,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            ).apply {
+                topMargin = -initialTop
+                bottomMargin = -initialTop
+            }
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            statusBarTop.intValue = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+            // 首帧可能先收到一次 0 值分发：忽略非正值，保留创建时同步解析的高度
+            val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+            if (top > 0) statusBarTop.intValue = top
             applyComposeGeometry()
             insets
         }
@@ -179,8 +192,8 @@ class HomeFragment : Fragment(), TopBarAnimatable {
             // ViewPager2 懒加载首帧可能错过 insets 分发：attach 后补读一次
             v.post {
                 ViewCompat.getRootWindowInsets(v)?.let { insets ->
-                    statusBarTop.intValue =
-                        insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+                    val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+                    if (top > 0) statusBarTop.intValue = top
                     applyComposeGeometry()
                 }
             }
