@@ -158,34 +158,6 @@ fun TingRow(
     }
 }
 
-/** 无图标的数值行（如「版本」）：文字从图标列对齐处开始。 */
-@Composable
-fun TingValueRow(
-    title: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    val tokens = LocalTingTokens.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 56.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            modifier = Modifier.weight(1f),
-            color = tokens.onSurface,
-            style = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
-        )
-        Text(
-            text = value,
-            color = tokens.onSurfaceVariant,
-            style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-        )
-    }
-}
-
 /** 尾部「进入」箭头（Material 的 arrow_forward）。 */
 @Composable
 fun TingChevronForward(tint: Color = LocalTingTokens.current.onSurfaceVariant) {

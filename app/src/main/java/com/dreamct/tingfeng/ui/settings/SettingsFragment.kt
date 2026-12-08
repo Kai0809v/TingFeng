@@ -37,7 +37,7 @@ import com.dreamct.tingfeng.data.AppDatabase
 import com.dreamct.tingfeng.data.UserListActivity
 import com.dreamct.tingfeng.service.Ting
 import com.dreamct.tingfeng.service.TingConfig
-import com.dreamct.tingfeng.ui.Author
+import com.dreamct.tingfeng.ui.about.AboutActivity
 import com.dreamct.tingfeng.ui.animation.ThemeRevealAnimator
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassDialog
 import com.dreamct.tingfeng.ui.design.TingStyleProvider
@@ -114,7 +114,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         onUiStyleClick = { showUiStyleDialog() },
         onFilterClick = { showFilterBottomSheet() },
         onDetailStyleClick = { showDetailStyleDialog() },
-        onOpenAuthor = { startActivity(Intent(requireActivity(), Author::class.java)) },
+        onOpenAuthor = { startActivity(Intent(requireActivity(), AboutActivity::class.java)) },
         onOpenUserList = {
             startActivity(Intent(requireActivity(), UserListActivity::class.java))
         },

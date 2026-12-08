@@ -6,22 +6,31 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.ui.design.LocalTingTokens
 import com.dreamct.tingfeng.ui.design.TingHeaderVariant
 import com.kyant.backdrop.Backdrop
@@ -36,6 +45,8 @@ import com.kyant.backdrop.Backdrop
  *
  * 顶栏本身位于窗口顶部，顶部内边距包含 [statusBarTopPx]（状态栏区域由
  * 顶栏材质覆盖），页面滚动内容在其后方穿过。
+ *
+ * @param onBack 非空时在标题左侧显示返回按钮（二级页面使用）。
  */
 @Composable
 fun TingTopBar(
@@ -45,6 +56,7 @@ fun TingTopBar(
     overline: String? = null,
     subtitle: String? = null,
     backdrop: Backdrop? = null,
+    onBack: (() -> Unit)? = null,
     onHeightChanged: (Int) -> Unit = {}
 ) {
     val tokens = LocalTingTokens.current
@@ -135,28 +147,46 @@ fun TingTopBar(
                 .onSizeChanged { onHeightChanged(it.height) }
                 .padding(contentPadding)
         ) {
-            if (variant != TingHeaderVariant.COMPACT && overline != null) {
-                Text(
-                    text = overline,
-                    color = tokens.primary,
-                    style = tokens.overlineStyle.copy(fontWeight = FontWeight.Bold)
-                )
-            }
-            Text(
-                text = title,
-                modifier = Modifier.padding(top = 2.dp),
-                color = tokens.onSurface,
-                style = titleStyle,
-                maxLines = 1
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = tokens.onSurfaceVariant,
-                    style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-                    maxLines = 1
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            painter = painterResource(R.drawable.arrow_back),
+                            contentDescription = "返回",
+                            modifier = Modifier.size(24.dp),
+                            tint = tokens.onSurface
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    if (variant != TingHeaderVariant.COMPACT && overline != null) {
+                        Text(
+                            text = overline,
+                            color = tokens.primary,
+                            style = tokens.overlineStyle.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = tokens.onSurface,
+                        style = titleStyle,
+                        maxLines = 1
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            modifier = Modifier.padding(top = 2.dp),
+                            color = tokens.onSurfaceVariant,
+                            style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

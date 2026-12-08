@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 背景层（深色模式）：图形与 ic_launcher_background.xml 完全一致，只换颜色。
+     由 res/drawable-night 限定符自动切换，系统处于深色模式时 Launcher 取这一份。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 夜空：铺满出血区 -->
+    <path android:pathData="M-6,-6 H114 V114 H-6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="-6" android:endX="54" android:endY="114">
+                <item android:color="#0C1E31" android:offset="0" />
+                <item android:color="#152C44" android:offset="0.6" />
+                <item android:color="#1B3A55" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 远山（最暗），同样铺到出血区 -->
+    <path android:fillColor="#193651"
+        android:pathData="M-6,70 C8,66 20,64 34,66.5 C48,69 60,74 74,71 C88,68 102,64.5 114,66.5 L114,114 L-6,114 Z" />
+    <!-- 中景山脊 -->
+    <path android:fillColor="#1F4260"
+        android:pathData="M-6,79 C8,74 20,71 34,73.5 C48,76 60,81.5 74,79.5 C88,77.5 100,73 114,74.5 L114,114 L-6,114 Z" />
+    <!-- 近景山脊 -->
+    <path android:fillColor="#274C6C"
+        android:pathData="M-6,88 C8,83 20,80 34,82.5 C48,85 60,90 74,88 C88,86.5 100,82 114,84 L114,114 L-6,114 Z" />
+</vector>

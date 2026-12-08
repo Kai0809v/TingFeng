@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">历史通知记录</string>
-    <string name="version">版本 1.0.0</string>
 
     <string name="info">关于</string>
     <string name="title_home">主页</string>
@@ -43,9 +42,6 @@
     <string name="invalid_password">Password must be >5 characters</string>
     <string name="login_failed">"Login failed"</string>
 
-    <string name="link0">开源项目[Github]</string>
-    <string name="link1">加入我们的[QQ群]</string>
-    <string name="email0">123@example.com</string>
     <string name="email1">Kai0809v@gmail.com</string>
 
 </resources>

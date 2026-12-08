@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 前景层（深色模式）：图形与 drawable/ic_launcher_foreground.xml 完全一致，只换颜色。
+     亮度关系整体反转：背景压到深夜蓝，铃身抬亮成发光蓝，白带保持纯白当唯一高光，
+     副带与时钟改成“夜色里更暗的那一圈 / 更亮的那一笔”。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group android:scaleX="0.68" android:scaleY="0.68"
+        android:translateX="163.84" android:translateY="153">
+
+        <!-- 铃身 -->
+        <path android:pathData="M512,230 C414,230 352,302 347,399 C344,483 332,556 282,611 C267,628 278,650 301,650 H723 C746,650 757,628 742,611 C692,556 680,483 677,399 C672,302 610,230 512,230 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="347" android:startY="230" android:endX="677" android:endY="650">
+                    <item android:color="#4F98DF" android:offset="0" />
+                    <item android:color="#2A63A4" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#4C90D8" android:pathData="M483,218 A29,29 0,1 0,541 218 A29,29 0,1 0,483 218 Z" />
+        <path android:fillColor="#2F6DAF" android:pathData="M454,681 C462,729 481,753 512,753 C543,753 562,729 570,681 Z" />
+
+        <!-- 祥云带：结构、坐标、线宽与浅色版完全一致，只换了两个 strokeColor -->
+        <group>
+            <clip-path android:pathData="M512,230 C414,230 352,302 347,399 C344,483 332,556 282,611 C267,628 278,650 301,650 H723 C746,650 757,628 742,611 C692,556 680,483 677,399 C672,302 610,230 512,230 Z" />
+            <!-- 副带：夜色里比铃身更深的蓝，接近背景色，读作“透到铃身背后的那一圈” -->
+            <group android:translateX="20" android:translateY="20">
+                <path android:fillColor="#00000000" android:strokeColor="#0B2749" android:strokeWidth="30" android:strokeLineCap="butt" android:strokeLineJoin="round"
+                    android:pathData="M760,458 L392,458 A36,36 0 0 0 392,530 L560,530 A36,36 0 0 1 560,602 L232,602" />
+            </group>
+            <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="30" android:strokeLineCap="butt" android:strokeLineJoin="round"
+                android:pathData="M760,458 L392,458 A36,36 0 0 0 392,530 L560,530 A36,36 0 0 1 560,602 L232,602" />
+        </group>
+
+        <!-- 历史时钟：浅色版是压在山脊上的深墨色，深色版翻成月光色 -->
+        <path android:fillColor="#00000000" android:strokeColor="#A6CAE8" android:strokeWidth="20" android:pathData="M802,707 A75,75 0,1 0,802 857 A75,75 0,1 0,802 707 Z" />
+        <path android:fillColor="#00000000" android:strokeColor="#A6CAE8" android:strokeWidth="18" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M802,733 V782 L836,805" />
+    </group>
+</vector>

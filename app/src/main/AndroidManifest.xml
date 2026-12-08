@@ -27,7 +27,7 @@
         </service>
 
         <activity
-            android:name=".ui.Author"
+            android:name=".ui.about.AboutActivity"
             android:exported="false" />
         <activity
             android:name=".ui.login.LoginActivity"

@@ -48,6 +48,12 @@ ColorOS 自带「通知历史」，其他系统大多没有。既然系统不给
 - **通知过滤**：屏蔽指定应用与关键词，实时生效
 - **服务监控**：监听服务开关、连接状态展示，断连后延迟自动重连（避免触发系统的重连保护）
 
+### 关于 · 版本与支持
+
+- 独立 Compose Activity，与主界面共用主题、界面风格与背景
+- 应用信息：图标、动态读取的版本号与功能简介
+- 支持入口：GitHub 项目页、系统分享、作者邮箱一键复制
+
 ### 整体
 
 - 底部悬浮 Dock（Compose 实现），三个 tab 常驻、切换零重建，支持风笺纸感胶囊与液态玻璃两种质感
@@ -87,8 +93,8 @@ ColorOS 自带「通知历史」，其他系统大多没有。既然系统不给
 | 项目 | 版本 |
 | --- | --- |
 | JDK | 17 及以上（开发环境使用 21） |
-| Android SDK | compileSdk 36 / buildTools 36.0.0 |
-| Gradle | 仓库自带 wrapper（8.13） |
+| Android SDK | compileSdk 37 / buildTools 36.0.0 |
+| Gradle | 仓库自带 wrapper（9.4.1） |
 
 ```bash
 git clone https://github.com/Kai0809v/TingFeng.git
@@ -116,7 +122,7 @@ cd TingFeng
 
 ## 技术实现
 
-- **语言 / 架构**：Kotlin 为主（早期页面保留少量 Java），单 `MainActivity` + `ViewPager2` 常驻三页，懒加载、建后不销毁
+- **语言 / 架构**：Kotlin 为主（早期页面保留少量 Java），主界面为单 `MainActivity` + `ViewPager2` 常驻三页，懒加载、建后不销毁；「关于」页为独立的 `AboutActivity`，整页 Compose
 - **数据层**：`NotificationListenerService` → Room（`Flow` 驱动 UI 刷新）
 - **界面**：设置 / 统计 / 主页均为单一 Compose 实现，`MainActivity` 是完整 Compose 外壳，`ViewPager2` 以 `AndroidView` 托管在 Compose 树内；低版本仅关闭液态玻璃的 Backdrop 高级效果，不维护第二套页面
 - **主题系统**：Material 3 `ThemeOverlay` 全量覆盖配色 attr，支持亮/暗自动切换与 Android 12+ 动态取色；主题色可生成三段色相渐变
@@ -132,7 +138,9 @@ app/src/main/java/com/dreamct/tingfeng/
 ├── data/                      Room：通知记录、用户表、DAO
 ├── service/                   通知监听服务、配置仓库（TingConfig）
 ├── ui/
+│   ├── about/                 关于页（独立 Compose Activity）
 │   ├── animation/             动画统一目录
+│   ├── background/            内置背景与壁纸绘制
 │   ├── components/            液态玻璃材质、页面顶栏/骨架、弹窗与通用组件
 │   ├── design/                界面风格规格、密度与设计 token
 │   ├── home/                  主页：堆叠卡片、搜索、多选、卡片样式引擎
@@ -147,6 +155,12 @@ app/src/main/java/com/dreamct/tingfeng/
 
 ## 更新日志
 
+- **[0.2.1]**
+  - 新增：「关于」页重做为独立 Compose Activity，动态展示版本号，支持 GitHub 项目页、系统分享与邮箱复制；设置页不再单独展示版本
+  - 重构：主页迁移为统一 Compose 页面；应用外壳与 `ViewPager2` 合并为单一 Compose 树，低版本不再维护第二套 View 外壳
+  - 优化：主页惯性滑动改用平台 spline 衰减；折叠顶栏状态胶囊与下边缘留白；通知过滤面板适配键盘避让
+  - 修复：切换界面风格后首帧顶栏与状态栏割裂、卡片折叠区上抬；折叠态顶栏内容被裁切
+  - 更新：应用图标（含夜间变体）
 - **[0.2.0]**
   - 新增：「界面风格」设置（风笺 / 液态玻璃）；液态玻璃基于 Backdrop 实时采样页面内容，随滚动实时模糊、折射
   - 新增：液态玻璃顶栏、Dock、通知卡片、回到顶部按钮与底部弹窗，共用统一的 blur 16dp、半透明白内衬与高光边框

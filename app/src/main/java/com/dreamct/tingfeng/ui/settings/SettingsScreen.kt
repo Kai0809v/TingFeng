@@ -75,7 +75,6 @@ import com.dreamct.tingfeng.ui.components.TingPageScaffold
 import com.dreamct.tingfeng.ui.components.TingRow
 import com.dreamct.tingfeng.ui.components.TingSectionHeader
 import com.dreamct.tingfeng.ui.components.TingTrailingValue
-import com.dreamct.tingfeng.ui.components.TingValueRow
 import com.dreamct.tingfeng.ui.design.LocalTingTokens
 import com.dreamct.tingfeng.ui.design.UiStyle
 import com.dreamct.tingfeng.ui.home.CardStyleEngine
@@ -317,8 +316,6 @@ private fun SettingsContent(
                 onClick = actions.onOpenAuthor,
                 trailing = { TingChevronForward() }
             )
-            TingDivider()
-            TingValueRow(title = "版本", value = remember { appVersion(context) })
         }
     }
 }
@@ -767,7 +764,3 @@ private fun cardStyleSummary(
     }
     return "当前：$name"
 }
-
-private fun appVersion(context: android.content.Context): String = runCatching {
-    context.packageManager.getPackageInfo(context.packageName, 0).versionName
-}.getOrNull().orEmpty()
