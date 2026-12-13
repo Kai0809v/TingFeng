@@ -19,9 +19,7 @@
     <string name="tips_password">密码长度最多16字节</string>
     <string name="tips_confirm">确认密码一致</string>
     <string name="tips_stability">
-        为了更稳定的运行\n
-        建议在设置-耗电管理中允许应用后台行为\n
-        耗电量并不高\n
+        为了更稳定的运行，建议在设置-耗电管理中允许应用后台行为（耗电量并不高）\n
         在转为前台服务前，未必管用
     </string>
     <string name="tips_function">
@@ -42,6 +40,6 @@
     <string name="invalid_password">Password must be >5 characters</string>
     <string name="login_failed">"Login failed"</string>
 
-    <string name="email1">Kai0809v@gmail.com</string>
+    <string name="email1">Kai0809v@foxmail.com</string>
 
 </resources>

@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,9 +83,11 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.key
 import com.dreamct.tingfeng.data.NotificationLog
 import com.dreamct.tingfeng.service.TingConfig
+import com.dreamct.tingfeng.ui.animation.CardEntranceAnimator
 import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.WindLineArt
 import com.dreamct.tingfeng.ui.components.tingLiquidGlass
@@ -111,6 +114,8 @@ fun ComposeNotificationPanel(
     notifications: List<NotificationLog>,
     scrollToTopRequest: Int,
     styleVersion: Int,
+    /** 新增记录是否播放入场动画（首查完成且非搜索态；预览等场景关闭） */
+    animateNewCards: Boolean = false,
     topInsetPx: Int = 0,
     /** 面板顶部相对窗口顶部的偏移（状态栏高度）：背景按窗口坐标系绘制，避免接缝 */
     windowTopOffsetPx: Int = 0,
@@ -203,6 +208,7 @@ fun ComposeNotificationPanel(
                 secondary = secondary,
                 scrollToTopRequest = scrollToTopRequest,
                 styleVersion = styleVersion,
+                animateNewCards = animateNewCards,
                 topInsetPx = topInsetPx.coerceAtLeast(0),
                 topClipDp = topClipDp,
                 selectionMode = selectionMode,
@@ -281,6 +287,7 @@ private fun ComposeCardStack(
     secondary: Color,
     scrollToTopRequest: Int,
     styleVersion: Int,
+    animateNewCards: Boolean,
     topInsetPx: Int,
     topClipDp: Float,
     selectionMode: Boolean,
@@ -307,6 +314,15 @@ private fun ComposeCardStack(
     // 速度越快滑得越远、尾段越自然；旧的固定 420ms tween 在高速滑动时
     // 像被恒定力度拽住，产生明显的阻尼感。
     val flingDecay = rememberSplineBasedDecay<Float>()
+
+    // 新增卡片入场：组合期登记新增项，动画各自跑在独立协程里，
+    // 后到的记录只追加自己的动画，不会打断 / 重启先前的动画。
+    val entranceAnimator = remember { CardEntranceAnimator() }
+    val entranceScope = rememberCoroutineScope()
+    val idCache = remember { NotificationIdCache() }
+    val ids = idCache.idsOf(notifications)
+    entranceAnimator.sync(ids, animateNewCards)
+    SideEffect { entranceAnimator.startPending(entranceScope) }
 
     // 回到顶部：沿用旧 View 版的策略——距离太远（超过 20 条）时先跳过中间卡片，
     // 只保留最后一小段位移动画，既能看到回顶动效又不用等太久。
@@ -411,6 +427,7 @@ private fun ComposeCardStack(
             // 玻璃卡把这些卡片的轮廓画进自己的采样层，形成真实堆叠感。
             val behind = drawOrder.filter { it.position > placement.position }
             val visualScale = placement.scale
+            val entrance = entranceAnimator.entry(log.id)
             key(log.id) {
                 ComposeNotificationCard(
                     log = log,
@@ -431,17 +448,27 @@ private fun ComposeCardStack(
                     onToggleSelection = { onToggleSelection(log) },
                     modifier = Modifier
                         .offset {
+                            // 入场进度在布局阶段读取：动画帧只触发重新布局，不重组卡片
                             IntOffset(
-                                (widthPx - with(densityScope) { cardWidth.roundToPx() }) / 2,
-                                placement.top
+                                cardLeftPx,
+                                placement.top + entranceAnimator.pendingOffsetPx(
+                                    ids,
+                                    placement.position,
+                                    stepPx
+                                )
                             )
                         }
                         .zIndex((notifications.size - placement.position).toFloat())
                         .then(
-                            // 缩放恒为 1 时跳过 graphicsLayer，少建一层离屏层
-                            if (folded && visualScale != 1f) Modifier.graphicsLayer {
-                                scaleX = visualScale
-                                scaleY = visualScale
+                            // 无折叠缩放且无入场动画时跳过 graphicsLayer，少建一层离屏层
+                            if ((folded && visualScale != 1f) || entrance != null) {
+                                Modifier.graphicsLayer {
+                                    // 在绘制阶段读取进度：动画帧不触发重组
+                                    val entranceScale = entrance?.scale ?: 1f
+                                    scaleX = visualScale * entranceScale
+                                    scaleY = visualScale * entranceScale
+                                    alpha = entrance?.alpha ?: 1f
+                                }
                             } else Modifier
                         )
                         .size(cardWidth, 108.dp)
@@ -568,10 +595,12 @@ private fun ComposeNotificationCard(
     val presetColors = remember(styleVersion) { preset.colors.map { Color(it) } }
     val liquid = style == CardStyleEngine.TYPE_LIQUID
     // 毛玻璃：blur + 75% 表面，保证正文可读；
-    // 液态玻璃：约 45% 内衬，保留足够的背景透出与折射，突出玻璃质感。
+    // 液态玻璃：内衬 alpha 由设置页「卡片不透明度」滑块控制（默认 45%），
+    // 保留足够的背景透出与折射，突出玻璃质感。
     val glassSurface = if (dark) Color(0xC021262D) else Color(0xC0F7FAFD)
     val foldedGlassSurface = if (dark) Color(0xFF23272C) else Color(0xFFF2F5F9)
-    val liquidSurface = if (dark) Color(0x73222A33) else Color(0x73FFFFFF)
+    val liquidSurface = (if (dark) Color(0xFF222A33) else Color(0xFFFFFFFF))
+        .copy(alpha = TingGlassOpacity.card())
     val foldedLiquidSurface = if (dark) Color(0xFF252B33) else Color(0xFFF4F7FB)
     val expandedSurface = if (liquid) liquidSurface else glassSurface
     val foldedSurface = if (liquid) foldedLiquidSurface else foldedGlassSurface
@@ -852,6 +881,20 @@ private fun ComposeNotificationCard(
                 )
             }
         }
+    }
+}
+
+/** 通知 id 缓存：列表引用未变时复用，避免滚动重组时每帧重复分配。 */
+private class NotificationIdCache {
+    private var source: List<NotificationLog>? = null
+    private var ids: List<Long> = emptyList()
+
+    fun idsOf(notifications: List<NotificationLog>): List<Long> {
+        if (source !== notifications) {
+            source = notifications
+            ids = notifications.map { it.id }
+        }
+        return ids
     }
 }
 

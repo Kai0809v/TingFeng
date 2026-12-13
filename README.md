@@ -2,7 +2,8 @@
 
 > 把通知历史留在本地 —— 一个轻量的通知记录与回溯工具。
 
-ColorOS 自带「通知历史」，其他系统大多没有。既然系统不给，就自己写一个：后台静默记录每一条通知，事后可查、可搜、可统计。
+ColorOS 自带「通知历史」功能，一开始做这个软件是因为我一个朋友不是ColorOS，他的系统没有这个功能，而他也想要有这样的功能，于是就自己做一个，希望能帮到有需要的人：后台静默记录每一条通知，事后可查、可搜、可统计。
+> 附：ColorOS自带的还能保留通知要跳转的界面，该软件目前还做不到，而且有时候还会被系统回收，毕竟人家是系统级的，这个是个软件且并没有要太多权限，若需要的话还是希望其他系统也能有这个功能。
 
 界面以 Material 3 为底，提供两套界面风格：排版驱动的「风笺」（衬线大日期、纸感底色、细线分隔）与基于 Backdrop 实时采样的「液态玻璃」（模糊、折射、高光边框）；功能上偏实用主义，不追求大而全。
 
@@ -67,14 +68,12 @@ ColorOS 自带「通知历史」，其他系统大多没有。既然系统不给
 
 ## 界面预览
 
-> 截图可放在 `docs/screenshots/` 下，取消下面的注释即可在 GitHub 上显示。
+> 液态玻璃样式可以调节透明度，但为了可读性，使用了较高的模糊等级。
 
-<!--
-| 主页 | 统计 | 设置 |
-| :---: | :---: | :---: |
-| ![](docs/screenshots/home.png) | ![](docs/screenshots/stats.png) | ![](docs/screenshots/settings.png) |
--->
-
+| 样式 | 主页 | 统计 | 设置 |
+| --- | :---: | :---: | :---: |
+| 风笺 | ![](docs/screenshots/home.jpg) | ![](docs/screenshots/stats.jpg) | ![](docs/screenshots/settings.jpg) |
+| 液态玻璃 | ![](docs/screenshots/home_glasss.jpg) | ![](docs/screenshots/stats_glasss.jpg) | ![](docs/screenshots/settings_glasss.jpg) |
 ---
 
 ## 快速开始
@@ -104,7 +103,7 @@ cd TingFeng
 
 产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
 
-> 注意：`release` 构建当前复用 debug 签名，仅方便本地测试；正式分发前请替换为自己的签名配置。
+> 注意：若使用`./gradlew assembleRelease` 构建，当前复用 debug 签名，仅方便本地测试；正式分发前请替换为自己的签名配置。
 
 ---
 
@@ -156,7 +155,7 @@ app/src/main/java/com/dreamct/tingfeng/
 ## 更新日志
 
 - **[0.2.1]**
-  - 新增：「关于」页重做为独立 Compose Activity，动态展示版本号，支持 GitHub 项目页、系统分享与邮箱复制；设置页不再单独展示版本
+  - 新增：「关于」页重做为独立 Compose Activity，动态展示版本号，设置页不再单独展示版本,支持 GitHub 项目页、系统分享与邮箱复制，主页新增卡片时有动画，液态玻璃样式（包括卡片样式中的）可以调节透明度，但为了可读性，使用了较高的模糊等级。
   - 重构：主页迁移为统一 Compose 页面；应用外壳与 `ViewPager2` 合并为单一 Compose 树，低版本不再维护第二套 View 外壳
   - 优化：主页惯性滑动改用平台 spline 衰减；折叠顶栏状态胶囊与下边缘留白；通知过滤面板适配键盘避让
   - 修复：切换界面风格后首帧顶栏与状态栏割裂、卡片折叠区上抬；折叠态顶栏内容被裁切
@@ -184,9 +183,8 @@ app/src/main/java/com/dreamct/tingfeng/
 
 ## 致谢与许可
 
-- 主题调色板参考并移植自个人其他项目的 Material 3 配色方案
-- 图标与部分视觉元素来自项目内部素材
+- 感谢[Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 项目，用于液态玻璃效果
 
 本项目基于 [Apache License 2.0](LICENSE) 开源，欢迎 Issue 与 PR。
 
-联系方式：Kai0809v@gmail.com
+联系方式：Kai0809v@foxmail.com

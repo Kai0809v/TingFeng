@@ -59,6 +59,10 @@ fun TingPageScaffold(
     overline: String? = null,
     subtitle: String? = null,
     extraBottomPadding: Dp = 0.dp,
+    /** 二级页面（独立 Activity）传入返回回调，在标题左侧显示返回按钮 */
+    onBack: (() -> Unit)? = null,
+    /** 是否预留浮动 Dock 的高度；独立 Activity 页面无 Dock，应传 false */
+    includeDockInset: Boolean = true,
     content: @Composable (contentPadding: PaddingValues) -> Unit
 ) {
     val tokens = LocalTingTokens.current
@@ -93,7 +97,8 @@ fun TingPageScaffold(
     val contentPadding = PaddingValues(
         // 水平内边距由页面内容自行控制（统计/设置分组均为 16dp）
         top = with(density) { barHeightPx.toDp() } + 8.dp,
-        bottom = dockInset + extraBottomPadding + with(density) { statusBarTopPx.toDp() }
+        bottom = (if (includeDockInset) dockInset else 0.dp) +
+                extraBottomPadding + with(density) { statusBarTopPx.toDp() }
     )
 
     Box(modifier.fillMaxSize()) {
@@ -117,6 +122,7 @@ fun TingPageScaffold(
             subtitle = subtitle,
             statusBarTopPx = statusBarTopPx,
             backdrop = if (realGlassLayer) backdrop else null,
+            onBack = onBack,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, barOffset.value.roundToInt()) },

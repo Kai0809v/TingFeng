@@ -71,6 +71,7 @@ import com.dreamct.tingfeng.ui.components.TingChevronEnter
 import com.dreamct.tingfeng.ui.components.TingChevronExpand
 import com.dreamct.tingfeng.ui.components.TingChevronForward
 import com.dreamct.tingfeng.ui.components.TingDivider
+import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import com.dreamct.tingfeng.ui.components.TingPageScaffold
 import com.dreamct.tingfeng.ui.components.TingRow
 import com.dreamct.tingfeng.ui.components.TingSectionHeader
@@ -225,7 +226,7 @@ private fun SettingsContent(
             var notificationEnabled by remember { mutableStateOf(false) }
             TingRow(
                 iconRes = R.drawable.notification,
-                title = "通知设置",
+                title = "通知栏常驻保活（还没做）",
                 trailing = {
                     Switch(
                         checked = notificationEnabled,
@@ -239,7 +240,7 @@ private fun SettingsContent(
             }
             TingRow(
                 iconRes = R.drawable.refresh,
-                title = "自动重启",
+                title = "自动重启（beta）",
                 trailing = {
                     Switch(
                         checked = autoRestart,
@@ -250,18 +251,7 @@ private fun SettingsContent(
                     )
                 }
             )
-            TingDivider()
-            var autoUpdateEnabled by remember { mutableStateOf(false) }
-            TingRow(
-                iconRes = R.drawable.refresh,
-                title = "自动更新",
-                trailing = {
-                    Switch(
-                        checked = autoUpdateEnabled,
-                        onCheckedChange = { autoUpdateEnabled = it }
-                    )
-                }
-            )
+
         }
 
         Spacer(Modifier.height(16.dp))
@@ -533,16 +523,6 @@ private fun CardStyleSettings(
                 )
             }
             StyleRadioRow(
-                label = "液态玻璃（折射与受光高光）",
-                selected = styleType == CardStyleEngine.TYPE_LIQUID,
-                onSelect = {
-                    styleType = CardStyleEngine.TYPE_LIQUID
-                    TingConfig.setCardStyleType(context, styleType)
-                    styleVersion++
-                    refreshHome()
-                }
-            )
-            StyleRadioRow(
                 label = "毛玻璃（半透明高光质感）",
                 selected = styleType == CardStyleEngine.TYPE_GLASS,
                 onSelect = {
@@ -552,6 +532,32 @@ private fun CardStyleSettings(
                     refreshHome()
                 }
             )
+            StyleRadioRow(
+                label = "液态玻璃（折射与受光高光）",
+                selected = styleType == CardStyleEngine.TYPE_LIQUID,
+                onSelect = {
+                    styleType = CardStyleEngine.TYPE_LIQUID
+                    TingConfig.setCardStyleType(context, styleType)
+                    styleVersion++
+                    refreshHome()
+                }
+            )
+            // 仅在液态玻璃卡片下提供不透明度调节：滑块拖动即时反映到下方预览
+            AnimatedVisibility(
+                visible = styleType == CardStyleEngine.TYPE_LIQUID,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                GlassOpacitySlider(
+                    title = "卡片不透明度",
+                    alpha = TingGlassOpacity.card(),
+                    onAlphaChange = { value ->
+                        TingGlassOpacity.setCard(context, value)
+                        styleVersion++
+                        refreshHome()
+                    }
+                )
+            }
             StyleRadioRow(
                 label = "自定义图片（开发中）",
                 selected = styleType == CardStyleEngine.TYPE_CUSTOM,
@@ -595,6 +601,33 @@ private fun CardStyleSettings(
                 )
             }
         }
+    }
+}
+
+/** 液态玻璃不透明度滑块（0% = 纯模糊，100% = 完全不透明），拖动即时生效。 */
+@Composable
+private fun GlassOpacitySlider(
+    title: String,
+    alpha: Float,
+    onAlphaChange: (Float) -> Unit
+) {
+    val tokens = LocalTingTokens.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp)
+    ) {
+        Text(
+            text = "$title ${(alpha * 100).roundToInt()}%",
+            color = tokens.onSurfaceVariant,
+            style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+        )
+        Slider(
+            value = alpha,
+            onValueChange = onAlphaChange,
+            valueRange = 0f..1f,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

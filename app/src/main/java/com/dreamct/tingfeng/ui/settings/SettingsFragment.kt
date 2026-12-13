@@ -30,6 +30,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.transition.AutoTransition
 import androidx.transition.TransitionManager
 import com.dreamct.tingfeng.MainActivity
 import com.dreamct.tingfeng.R
@@ -39,6 +40,7 @@ import com.dreamct.tingfeng.service.Ting
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.about.AboutActivity
 import com.dreamct.tingfeng.ui.animation.ThemeRevealAnimator
+import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassDialog
 import com.dreamct.tingfeng.ui.design.TingStyleProvider
 import com.dreamct.tingfeng.ui.design.TingView
@@ -50,12 +52,14 @@ import com.dreamct.tingfeng.utilities.applyStatusBarIconAppearance
 import com.dreamct.tingfeng.utilities.resolveStatusBarTop
 import com.dreamct.tingfeng.utilities.hasNotificationAccessPermission
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.slider.Slider
 import com.google.android.material.R as MaterialR
 import androidx.appcompat.R as AppCompatR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * 设置页宿主：整页 UI 已迁移到 Compose（[SettingsScreen]）。
@@ -240,7 +244,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
     }
 
     private fun confirmClearRecords() {
-        MaterialAlertDialogBuilder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("删除通知记录")
             .setMessage("确定删除所有通知记录吗？")
             .setPositiveButton("删除") { _, _ ->
@@ -253,6 +257,15 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             }
             .setNegativeButton("取消", null)
             .show()
+        // 创建好按钮之后把这个按钮设置为红色
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            .setTextColor(
+                TingView.color(
+                    requireContext(),
+                    AppCompatR.attr.colorError,
+                    0xFFBA1A1A.toInt()
+                )
+            )
     }
 
     // ------------------------- 卡片详情样式 -------------------------
@@ -407,6 +420,12 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         fun dp(v: Float): Int = (v * density).toInt()
         var checked = styles.indexOf(current).coerceAtLeast(0)
 
+        TingGlassOpacity.load(context)
+        val dark = TingView.isDark(context)
+        // 取消 / 点击外部关闭时回滚透明度（滑块本身就是即时预览）
+        val originalAlpha = TingGlassOpacity.chromeAlpha
+        var applied = false
+
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24f), dp(4f), dp(24f), 0)
@@ -427,10 +446,58 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                 isChecked = index == checked
             })
         }
+        content.addView(group)
+
+        // 液态玻璃不透明度：仅在选中液态玻璃时展开，切换选项带进入/退出动画
+        val alphaLabel = TextView(context).apply {
+            text = "玻璃不透明度 ${(TingGlassOpacity.chrome(dark) * 100).roundToInt()}%"
+            textSize = 13f
+            setTextColor(
+                com.dreamct.tingfeng.ui.home.CardStyleEngine.themeColor(
+                    context, MaterialR.attr.colorOnSurface, 0xFF1B1C1D.toInt()
+                )
+            )
+            setPadding(0, dp(10f), 0, 0)
+        }
+        val alphaSlider = Slider(context).apply {
+            valueFrom = 0f
+            valueTo = 1f
+            value = TingGlassOpacity.chrome(dark).coerceIn(0f, 1f)
+            addOnChangeListener { _, value, _ ->
+                alphaLabel.text = "玻璃不透明度 ${(value * 100).roundToInt()}%"
+                TingGlassOpacity.setChrome(context, value)
+            }
+        }
+        val alphaHint = TextView(context).apply {
+            text = "拖动即时生效：0% 为纯模糊，100% 为完全不透明。"
+            textSize = 12f
+            setTextColor(
+                com.dreamct.tingfeng.ui.home.CardStyleEngine.themeColor(
+                    context, MaterialR.attr.colorOnSurfaceVariant, 0xFF5A6068.toInt()
+                )
+            )
+        }
+        val alphaBlock = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(alphaLabel)
+            addView(alphaSlider)
+            addView(alphaHint)
+            visibility = if (current == UiStyle.LIQUID_GLASS) View.VISIBLE else View.GONE
+        }
+        content.addView(alphaBlock)
+
         group.setOnCheckedChangeListener { _, id ->
             checked = (group.findViewById<RadioButton>(id)?.tag as? Int) ?: checked
+            val show = styles.getOrNull(checked) == UiStyle.LIQUID_GLASS
+            val target = if (show) View.VISIBLE else View.GONE
+            if (alphaBlock.visibility != target) {
+                TransitionManager.beginDelayedTransition(
+                    content,
+                    AutoTransition().setDuration(180)
+                )
+                alphaBlock.visibility = target
+            }
         }
-        content.addView(group)
         content.addView(TextView(context).apply {
             text = "液态玻璃使用 Backdrop 实时模糊与折射：需要 Android 12（API 31）及以上，" +
                 "折射效果需要 Android 13（API 33）及以上，低版本自动回退为半透明玻璃 Dock。" +
@@ -449,6 +516,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             .setView(content)
             .setNegativeButton("取消", null)
             .setPositiveButton("应用") { _, _ ->
+                applied = true
                 val selected = styles.getOrNull(checked) ?: return@setPositiveButton
                 if (selected == current) return@setPositiveButton
                 TingConfig.setUiStyle(context, selected.id)
@@ -460,6 +528,9 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                     ).show()
                 }
                 requireActivity().recreate()
+            }
+            .setOnDismissListener {
+                if (!applied) TingGlassOpacity.restoreChrome(context, originalAlpha)
             }
             .show()
     }
@@ -619,7 +690,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                 if (items.isEmpty()) {
                     Toast.makeText(
                         ctx,
-                        "暂无可选应用（应用发出通知后会出现在这里）",
+                        "暂无可选应用（应用发出通知后会出现在这里，不需要额外权限）",
                         Toast.LENGTH_SHORT
                     ).show()
                     return@launch

@@ -12,6 +12,8 @@ object TingConfig {
     private const val KEY_APP_WALLPAPER_ENABLED = "app_wallpaper_enabled"
     private const val KEY_APP_WALLPAPER_URI = "app_wallpaper_uri"
     private const val KEY_UI_STYLE = "ui_style"
+    private const val KEY_GLASS_CHROME_ALPHA = "glass_chrome_alpha"
+    private const val KEY_GLASS_CARD_ALPHA = "glass_card_alpha"
     private const val KEY_CARD_STYLE_TYPE = "card_style_type"
     private const val KEY_CARD_GRADIENT_ID = "card_gradient_id"
     private const val KEY_CARD_LIQUID_GLOSS = "card_liquid_gloss"
@@ -118,6 +120,46 @@ object TingConfig {
     fun uiStyle(context: Context): String {
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(KEY_UI_STYLE, "wind_note") ?: "wind_note"
+    }
+
+    // ------------------------- 液态玻璃不透明度 -------------------------
+
+    /** 外壳玻璃内衬 alpha（顶栏 / Dock / 悬浮操作）；null = 使用主题默认值 */
+    @JvmStatic
+    fun glassChromeAlpha(context: Context): Float? =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_GLASS_CHROME_ALPHA, Float.NaN)
+            .takeIf { !it.isNaN() }
+
+    @JvmStatic
+    fun setGlassChromeAlpha(context: Context, value: Float?) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit {
+                if (value == null) {
+                    remove(KEY_GLASS_CHROME_ALPHA)
+                } else {
+                    putFloat(KEY_GLASS_CHROME_ALPHA, value.coerceIn(0f, 1f))
+                }
+            }
+    }
+
+    /** 液态玻璃卡片内衬 alpha；null = 使用默认值 */
+    @JvmStatic
+    fun glassCardAlpha(context: Context): Float? =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_GLASS_CARD_ALPHA, Float.NaN)
+            .takeIf { !it.isNaN() }
+
+    @JvmStatic
+    fun setGlassCardAlpha(context: Context, value: Float?) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit {
+                if (value == null) {
+                    remove(KEY_GLASS_CARD_ALPHA)
+                } else {
+                    putFloat(KEY_GLASS_CARD_ALPHA, value.coerceIn(0f, 1f))
+                }
+            }
     }
 
     // ------------------------- 卡片样式（通知卡片个性化） -------------------------

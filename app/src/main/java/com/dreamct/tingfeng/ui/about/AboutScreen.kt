@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,8 +42,8 @@ import com.dreamct.tingfeng.ui.components.TingCard
 import com.dreamct.tingfeng.ui.components.TingChevronForward
 import com.dreamct.tingfeng.ui.components.TingDivider
 import com.dreamct.tingfeng.ui.components.TingRow
+import com.dreamct.tingfeng.ui.components.TingPageScaffold
 import com.dreamct.tingfeng.ui.components.TingSectionHeader
-import com.dreamct.tingfeng.ui.components.TingTopBar
 import com.dreamct.tingfeng.ui.design.LocalTingTokens
 
 /** 关于页：应用信息 / 支持与反馈 / 关于作者，风格与设置页共用同一套 token。 */
@@ -59,18 +58,23 @@ fun AboutScreen(
     val versionName = remember { appVersionName(context) }
     val authorEmail = stringResource(R.string.email1)
 
-    Column(modifier.fillMaxSize()) {
-        TingTopBar(
-            title = stringResource(R.string.info),
-            statusBarTopPx = statusBarTopPx,
-            onBack = onBack
-        )
+    // 与设置/统计页共用页面骨架：液态玻璃下内容会录制进 backdrop，
+    // 顶栏玻璃实时模糊滚动内容，而不是回退成半透明纯色。
+    TingPageScaffold(
+        title = stringResource(R.string.info),
+        statusBarTopPx = statusBarTopPx,
+        entranceTick = 0,
+        onBack = onBack,
+        includeDockInset = false,
+        extraBottomPadding = 24.dp,
+        modifier = modifier
+    ) { contentPadding ->
         Column(
             modifier = Modifier
-                .weight(1f)
-                .navigationBarsPadding()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+                .padding(contentPadding)
+                .padding(horizontal = 16.dp)
         ) {
             TingCard {
                 Row(

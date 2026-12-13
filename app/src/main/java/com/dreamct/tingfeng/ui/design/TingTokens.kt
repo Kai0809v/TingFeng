@@ -13,8 +13,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -72,36 +74,69 @@ fun TingStyleProvider(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    TingGlassOpacity.load(context)
     val tokens = remember(specOverride) {
         TingTokens.resolve(context).let { resolved ->
             if (specOverride == null) resolved else resolved.copy(spec = specOverride)
         }
     }
-    val colorScheme = remember(tokens) { tokens.toColorScheme() }
+    val colorScheme = remember(tokens, context) { tokens.toColorScheme(context) }
     CompositionLocalProvider(LocalTingTokens provides tokens) {
         MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }
 
-/** 把应用主题 attr 解析出的 token 映射为 Material3 配色（仅覆盖用到的槽位）。 */
-private fun TingTokens.toColorScheme(): ColorScheme {
+/**
+ * 把应用主题 attr 解析出的 token 映射为 Material3 配色。
+ *
+ * 除显式 token 外，其余槽位也全部从当前主题 attr 解析（容器色、反色、次级色等），
+ * 否则 Material 控件会落回 M3 默认的淡紫色板 —— 例如未选中开关的轨道用
+ * [ColorScheme.surfaceContainerHighest]、弹窗/菜单用 surfaceContainer*、
+ * 海拔着色用 surfaceTint。
+ */
+private fun TingTokens.toColorScheme(context: Context): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    fun themed(attrRes: Int, fallback: Color): Color =
+        resolveThemeColor(context, attrRes, fallback.toArgb())
     return base.copy(
         primary = primary,
         onPrimary = onPrimary,
         primaryContainer = primaryContainer,
         onPrimaryContainer = onPrimaryContainer,
+        inversePrimary = themed(MaterialR.attr.colorPrimaryInverse, primaryContainer),
+        secondary = themed(MaterialR.attr.colorSecondary, primary),
+        onSecondary = themed(MaterialR.attr.colorOnSecondary, onPrimary),
         secondaryContainer = secondaryContainer,
+        onSecondaryContainer = themed(MaterialR.attr.colorOnSecondaryContainer, onSurface),
+        tertiary = themed(MaterialR.attr.colorTertiary, primary),
+        onTertiary = themed(MaterialR.attr.colorOnTertiary, onPrimary),
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = themed(MaterialR.attr.colorOnTertiaryContainer, onSurface),
+        error = themed(AppCompatR.attr.colorError, base.error),
+        onError = themed(MaterialR.attr.colorOnError, base.onError),
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
+        background = background,
+        onBackground = onSurface,
         surface = surface,
         onSurface = onSurface,
         surfaceVariant = surfaceContainer,
         onSurfaceVariant = onSurfaceVariant,
-        background = background,
-        onBackground = onSurface,
+        surfaceTint = primary,
+        inverseSurface = themed(MaterialR.attr.colorSurfaceInverse, onSurface),
+        inverseOnSurface = themed(MaterialR.attr.colorOnSurfaceInverse, surface),
         outline = onSurfaceVariant.copy(alpha = 0.6f),
         outlineVariant = outlineVariant,
-        errorContainer = errorContainer,
-        onErrorContainer = onErrorContainer
+        surfaceDim = themed(MaterialR.attr.colorSurfaceDim, surfaceContainer),
+        surfaceBright = themed(MaterialR.attr.colorSurfaceBright, surface),
+        surfaceContainerLowest = themed(MaterialR.attr.colorSurfaceContainerLowest, surface),
+        surfaceContainerLow = themed(MaterialR.attr.colorSurfaceContainerLow, surfaceContainer),
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = themed(MaterialR.attr.colorSurfaceContainerHigh, surfaceContainer),
+        surfaceContainerHighest = themed(
+            MaterialR.attr.colorSurfaceContainerHighest,
+            surfaceContainer
+        )
     )
 }
 

@@ -104,6 +104,8 @@ fun TingTopBar(
     )
     val realGlass = variant == TingHeaderVariant.GLASS &&
             spec.glassChrome && backdrop != null && Build.VERSION.SDK_INT >= 31
+    val glassAlpha = TingGlassOpacity.chrome(tokens.isDark)
+    val glassFactor = TingGlassOpacity.chromeFactor(tokens.isDark)
 
     val barModifier = when {
         realGlass -> Modifier
@@ -112,20 +114,17 @@ fun TingTopBar(
                 backdrop = requireNotNull(backdrop),
                 shape = glassShape,
                 isDark = tokens.isDark,
-                tint = tokens.surface.copy(
-                    alpha = if (tokens.isDark) {
-                        TingLiquidGlassStyle.DARK_TINT_ALPHA
-                    } else {
-                        TingLiquidGlassStyle.LIGHT_TINT_ALPHA
-                    }
-                )
+                tint = tokens.surface.copy(alpha = glassAlpha)
             )
 
         variant == TingHeaderVariant.GLASS -> Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .shadow(5.dp, RoundedCornerShape(26.dp))
-            .background(tokens.surface.copy(alpha = 0.85f), RoundedCornerShape(26.dp))
+            .background(
+                tokens.surface.copy(alpha = (0.85f * glassFactor).coerceIn(0f, 1f)),
+                RoundedCornerShape(26.dp)
+            )
             .border(
                 1.dp,
                 Color.White.copy(alpha = 0.35f),

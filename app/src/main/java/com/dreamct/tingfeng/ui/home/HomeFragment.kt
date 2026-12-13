@@ -216,12 +216,6 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                 .flowWithLifecycle(viewLifecycleOwner.lifecycle, Lifecycle.State.STARTED)
                 .collectLatest(::onNotificationsChanged)
         }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.ready
-                .flowWithLifecycle(viewLifecycleOwner.lifecycle, Lifecycle.State.STARTED)
-                .collect { ready -> dataReady.value = ready }
-        }
     }
 
     /** ComposeView 上下各越界一个状态栏高度：顶栏从窗口最顶端开始绘制。 */
@@ -247,7 +241,11 @@ class HomeFragment : Fragment(), TopBarAnimatable {
 
     // ------------------------- 数据 -------------------------
 
-    private fun onNotificationsChanged(list: List<NotificationLog>) {
+    private fun onNotificationsChanged(list: List<NotificationLog>?) {
+        // null = 首查尚未返回：保持载入态，等首批数据与「就绪」一起到达
+        if (list == null) return
+        dataReady.value = true
+
         // 列表不在顶部时，新增记录计入未读数（退出搜索后的全量恢复不算新增）
         if (!justExitedSearch && frontPosition > 0 && list.isNotEmpty()) {
             val added = list.size - notifications.value.size

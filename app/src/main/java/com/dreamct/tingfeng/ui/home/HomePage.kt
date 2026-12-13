@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.data.NotificationLog
+import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.tingLiquidGlass
 import com.dreamct.tingfeng.ui.design.LocalTingTokens
@@ -155,6 +156,8 @@ fun HomePage(
             notifications = notifications,
             scrollToTopRequest = scrollToTopRequest,
             styleVersion = styleVersion,
+            // 首查完成且非搜索态时，新增记录播放「从顶部冒出 + 向下挤」的入场动画
+            animateNewCards = dataReady && !searchActive,
             // ComposeView 已对齐窗口顶部：面板不再需要二次上移
             topInsetPx = topInsetPx,
             windowTopOffsetPx = 0,
@@ -251,6 +254,8 @@ private fun HomeTopBar(
 
     val realGlass = variant == TingHeaderVariant.GLASS &&
             spec.glassChrome && Build.VERSION.SDK_INT >= 31 && backdrop != null
+    val glassAlpha = TingGlassOpacity.chrome(tokens.isDark)
+    val glassFactor = TingGlassOpacity.chromeFactor(tokens.isDark)
     val glassShape = RoundedCornerShape(
         topStart = 0.dp,
         topEnd = 0.dp,
@@ -324,13 +329,7 @@ private fun HomeTopBar(
                         layer = backdrop,
                         layerOrigin = backdropOrigin,
                         shape = glassShape,
-                        tint = tokens.surface.copy(
-                            alpha = if (tokens.isDark) {
-                                TingLiquidGlassStyle.DARK_TINT_ALPHA
-                            } else {
-                                TingLiquidGlassStyle.LIGHT_TINT_ALPHA
-                            }
-                        ),
+                        tint = tokens.surface.copy(alpha = glassAlpha),
                         isDark = tokens.isDark
                     )
             )
@@ -341,7 +340,10 @@ private fun HomeTopBar(
                     .padding(horizontal = 12.dp)
                     .height(barHeightDp)
                     .shadow(5.dp, fallbackGlassShape)
-                    .background(tokens.surface.copy(alpha = 0.85f), fallbackGlassShape)
+                    .background(
+                        tokens.surface.copy(alpha = (0.85f * glassFactor).coerceIn(0f, 1f)),
+                        fallbackGlassShape
+                    )
                     .border(1.dp, Color.White.copy(alpha = 0.35f), fallbackGlassShape)
             )
 
@@ -633,9 +635,13 @@ private fun BoxScope.HomeFloatingActions(
                     layerOrigin = backdropOrigin,
                     shape = shape,
                     tint = if (tokens.isDark) {
-                        Color(0xFF1B1F24).copy(alpha = 0.4f)
+                        Color(0xFF1B1F24).copy(
+                            alpha = (0.4f * TingGlassOpacity.chromeFactor(true)).coerceIn(0f, 1f)
+                        )
                     } else {
-                        Color.White.copy(alpha = 0.45f)
+                        Color.White.copy(
+                            alpha = (0.45f * TingGlassOpacity.chromeFactor(false)).coerceIn(0f, 1f)
+                        )
                     },
                     isDark = tokens.isDark
                 )

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
+import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.tingLiquidGlass
 import com.dreamct.tingfeng.ui.design.TingDockVariant
@@ -209,13 +210,7 @@ internal fun FloatingDockContent(
                 backdrop = backdrop,
                 shape = dockShape,
                 isDark = dark,
-                tint = surface.copy(
-                    alpha = if (dark) {
-                        TingLiquidGlassStyle.DARK_TINT_ALPHA
-                    } else {
-                        TingLiquidGlassStyle.LIGHT_TINT_ALPHA
-                    }
-                ),
+                tint = surface.copy(alpha = TingGlassOpacity.chrome(dark)),
                 blurRadius = TingLiquidGlassStyle.blurRadius
             )
         else auroraModifier

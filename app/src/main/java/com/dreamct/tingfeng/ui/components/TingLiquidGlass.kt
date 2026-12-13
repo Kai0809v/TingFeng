@@ -1,5 +1,6 @@
 package com.dreamct.tingfeng.ui.components
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,67 @@ object TingLiquidGlassStyle {
     const val LIGHT_TINT_ALPHA = 0.72f
     const val DARK_TINT_ALPHA = 0.52f
     const val BORDER_ALPHA = 0.5f
+
+    /** 液态玻璃卡片的默认内衬 alpha（约 45%，保留背景透出与折射） */
+    const val CARD_LIQUID_TINT_ALPHA = 0.45f
+}
+
+/**
+ * 液态玻璃不透明度设置（Compose 状态承载，设置页滑块拖动时即时生效）。
+ *
+ * - [chrome]：顶栏 / Dock / 悬浮操作等外壳玻璃的内衬 alpha；
+ * - [card]：液态玻璃通知卡片的内衬 alpha。
+ *
+ * null 表示使用主题默认值；持久化仍由 [TingConfig] 负责。
+ */
+object TingGlassOpacity {
+
+    var chromeAlpha by mutableStateOf<Float?>(null)
+        private set
+
+    var cardAlpha by mutableStateOf<Float?>(null)
+        private set
+
+    private var loaded = false
+
+    /** 首次进入 Compose 页面时载入持久化配置（幂等） */
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        chromeAlpha = TingConfig.glassChromeAlpha(context)
+        cardAlpha = TingConfig.glassCardAlpha(context)
+    }
+
+    fun defaultChrome(isDark: Boolean): Float =
+        if (isDark) TingLiquidGlassStyle.DARK_TINT_ALPHA else TingLiquidGlassStyle.LIGHT_TINT_ALPHA
+
+    /** 外壳玻璃内衬 alpha */
+    fun chrome(isDark: Boolean): Float = chromeAlpha ?: defaultChrome(isDark)
+
+    /** 相对默认值的倍率：用于按比例换算其他玻璃表面的 alpha */
+    fun chromeFactor(isDark: Boolean): Float {
+        val base = defaultChrome(isDark)
+        return if (base <= 0f) 1f else chrome(isDark) / base
+    }
+
+    /** 液态玻璃卡片内衬 alpha */
+    fun card(): Float = cardAlpha ?: TingLiquidGlassStyle.CARD_LIQUID_TINT_ALPHA
+
+    fun setChrome(context: Context, value: Float) {
+        chromeAlpha = value.coerceIn(0f, 1f)
+        TingConfig.setGlassChromeAlpha(context, chromeAlpha)
+    }
+
+    fun setCard(context: Context, value: Float) {
+        cardAlpha = value.coerceIn(0f, 1f)
+        TingConfig.setGlassCardAlpha(context, cardAlpha)
+    }
+
+    /** 取消编辑时恢复原值（null = 回到主题默认） */
+    fun restoreChrome(context: Context, value: Float?) {
+        chromeAlpha = value
+        TingConfig.setGlassChromeAlpha(context, value)
+    }
 }
 
 /**
