@@ -1,8 +1,17 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
 package com.dreamct.tingfeng.ui.stats
 
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,48 +25,52 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
+import com.dreamct.tingfeng.ui.components.TingAppIcon
+import com.dreamct.tingfeng.ui.components.TingBarChart
+import com.dreamct.tingfeng.ui.components.TingChevronEnter
 import com.dreamct.tingfeng.ui.components.WindLineArt
 import com.dreamct.tingfeng.ui.design.LocalTingTokens
 import com.dreamct.tingfeng.ui.design.TingTokens
 
-data class StatsAppItem(
-    val appName: String,
-    val packageName: String,
-    val count: Int,
-    val perDay: Double
-)
-
-data class StatsUiModel(
-    val total: Int,
-    val dailyCounts: List<Int>,
-    val dayLabels: List<String>,
-    val apps: List<StatsAppItem>,
-    val windowDays: Int
-)
-
 /**
  * 统计页内容：近 7 天概览 + 每日节奏柱状图 + 应用排行。
  * 放在 ViewPager 的 NestedScrollView 内，自身不滚动，高度由内容决定。
+ *
+ * 两张卡片可点击下钻详情：卡片节点与详情 hero 通过 [SharedTransitionScope]
+ * 共享同一个 key（见 [StatsDetailScaffold] 的 statsSharedBounds）。
  */
 @Composable
 fun StatsScreen(
     model: StatsUiModel?,
+    onOpenDetail: (StatsDetailTarget) -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalTingTokens.current
     val panelShape = RoundedCornerShape(tokens.spec.panelCornerDp.dp)
+    val haptic = LocalHapticFeedback.current
+    val rhythmShared = sharedTransitionScope.statsSharedBounds(
+        key = "stats:rhythm",
+        animatedVisibilityScope = animatedVisibilityScope
+    )
+    val appsShared = sharedTransitionScope.statsSharedBounds(
+        key = "stats:apps",
+        animatedVisibilityScope = animatedVisibilityScope
+    )
 
     Column(
         modifier = modifier
@@ -67,7 +80,7 @@ fun StatsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (model == null || model.total == 0) {
-            Panel(tokens, panelShape) {
+            StatsPanel {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -94,7 +107,7 @@ fun StatsScreen(
         }
 
         // ---- 概览 ----
-        Panel(tokens, panelShape) {
+        StatsPanel {
             Text(
                 text = "近 ${model.windowDays} 天",
                 style = tokens.overlineStyle,
@@ -150,8 +163,16 @@ fun StatsScreen(
             }
         }
 
-        // ---- 每日节奏 ----
-        Panel(tokens, panelShape) {
+        // ---- 每日节奏（可下钻） ----
+        StatsPanel(
+            modifier = rhythmShared.statsCardClick(
+                shape = panelShape,
+                onClickLabel = "查看每日节奏详情"
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOpenDetail(StatsDetailTarget.Rhythm)
+            }
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -167,22 +188,44 @@ fun StatsScreen(
                     style = tokens.metaStyle,
                     color = tokens.onSurfaceVariant
                 )
+                Spacer(Modifier.width(2.dp))
+                TingChevronEnter(tint = tokens.onSurfaceVariant.copy(alpha = 0.6f))
             }
-            WeekBarChart(
+            TingBarChart(
                 values = model.dailyCounts,
                 labels = model.dayLabels,
-                tokens = tokens,
                 modifier = Modifier.padding(top = 14.dp)
             )
         }
 
-        // ---- 应用排行 ----
-        Panel(tokens, panelShape) {
-            Text(
-                text = "应用排行",
-                style = tokens.sectionTitleStyle,
-                color = tokens.onSurface
-            )
+        // ---- 应用排行（可下钻） ----
+        StatsPanel(
+            modifier = appsShared.statsCardClick(
+                shape = panelShape,
+                onClickLabel = "查看应用排行详情"
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOpenDetail(StatsDetailTarget.Apps)
+            }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "应用排行",
+                    style = tokens.sectionTitleStyle,
+                    color = tokens.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${model.apps.size} 个应用",
+                    style = tokens.metaStyle,
+                    color = tokens.onSurfaceVariant
+                )
+                Spacer(Modifier.width(2.dp))
+                TingChevronEnter(tint = tokens.onSurfaceVariant.copy(alpha = 0.6f))
+            }
             val maxCount = model.apps.firstOrNull()?.count?.coerceAtLeast(1) ?: 1
             model.apps.take(5).forEachIndexed { index, item ->
                 if (index > 0) {
@@ -216,59 +259,54 @@ fun StatsScreen(
     }
 }
 
+/**
+ * 卡片点击反馈：按下轻微缩放 + 主题 ripple，点击区域被 [shape] 裁切。
+ *
+ * 必须在 `statsSharedBounds` 之后、在 TingCard 的背景之前应用，
+ * 这样共享元素记录的是卡片最终尺寸，而 ripple 仍被圆角限制。
+ */
 @Composable
-private fun Panel(
-    tokens: TingTokens,
+private fun Modifier.statsCardClick(
     shape: RoundedCornerShape,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(tokens.surface.copy(alpha = 0.94f))
-            .border(1.dp, tokens.outlineVariant.copy(alpha = 0.6f), shape)
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            content()
+    onClickLabel: String,
+    onClick: () -> Unit
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "statsCardPress"
+    )
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
         }
-    }
+        .clip(shape)
+        .clickable(
+            interactionSource = interaction,
+            indication = LocalIndication.current,
+            role = Role.Button,
+            onClickLabel = onClickLabel,
+            onClick = onClick
+        )
 }
 
 @Composable
 private fun AppRankRow(item: StatsAppItem, maxCount: Int, tokens: TingTokens) {
-    val context = LocalContext.current
-    val icon = remember(item.packageName) { loadIcon(context, item.packageName) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
-            Image(
-                bitmap = icon,
-                contentDescription = item.appName,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(tokens.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = item.appName.take(1).ifBlank { "通" },
-                    color = tokens.onPrimaryContainer,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
+        TingAppIcon(
+            packageName = item.packageName,
+            appName = item.appName,
+            size = 32.dp,
+            corner = 9.dp
+        )
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -313,17 +351,3 @@ private fun AppRankRow(item: StatsAppItem, maxCount: Int, tokens: TingTokens) {
         )
     }
 }
-
-private fun formatPerDay(value: Double): String {
-    val rounded = (value * 10).toInt() / 10.0
-    return "$rounded 条/天"
-}
-
-private fun loadIcon(
-    context: android.content.Context,
-    packageName: String
-): ImageBitmap? = runCatching {
-    context.packageManager.getApplicationIcon(packageName)
-        .toBitmap(96, 96)
-        .asImageBitmap()
-}.getOrNull()

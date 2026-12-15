@@ -1,6 +1,12 @@
 package com.dreamct.tingfeng.ui.navigation
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -111,12 +117,22 @@ fun TingAppShell(pager: ViewPager2) {
                 modifier = Modifier.fillMaxSize()
             )
         }
-        FloatingDockContent(
-            selectedDestination = selectedDestination,
-            onSelect = { pager.setCurrentItem(it, false) },
-            glassBackdrop = if (realGlass) backdrop else null,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        // 统计详情打开时 Dock 一起退场，保证二级页的沉浸感；
+        // 返回后从下方淡入，和详情页的共享元素收回同步。
+        AnimatedVisibility(
+            visible = !PageChromeState.detailOverlayOpen,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn(tween(durationMillis = 200)) +
+                    slideInVertically(tween(durationMillis = 220)) { it / 2 },
+            exit = fadeOut(tween(durationMillis = 140)) +
+                    slideOutVertically(tween(durationMillis = 160)) { it / 2 }
+        ) {
+            FloatingDockContent(
+                selectedDestination = selectedDestination,
+                onSelect = { pager.setCurrentItem(it, false) },
+                glassBackdrop = if (realGlass) backdrop else null
+            )
+        }
     }
 }
 

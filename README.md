@@ -8,7 +8,7 @@
 界面以 Material 3 为底，提供两套界面风格：排版驱动的「风笺」（衬线大日期、纸感底色、细线分隔）与基于 Backdrop 实时采样的「液态玻璃」（模糊、折射、高光边框）；功能上偏实用主义，不追求大而全。
 
 ![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![minSdk](https://img.shields.io/badge/minSdk-24-orange)
 ![License](https://img.shields.io/badge/License-Apache--2.0-blue)
 
@@ -35,11 +35,16 @@
 - 卡片左右滑动即可删除，新通知到达时顶栏显示未读计数
 - 点击卡片弹出底部详情弹层（应用名、时间、标题、正文，可复制全文或删除）
 
-### 统计 · 通知频率
+### 统计 · 通知频率与下钻
 
 - 概览：近 7 天总数、日均条数与最吵应用
-- 每日节奏柱状图（7 天分桶，数值直接标注）
+- 每日节奏：7 天分桶柱状图（数值直接标注），可进入每日节奏详情
 - 应用排行：图标 + 数量 + 日均条数 + 比例条，直观看出谁最吵
+- **每日节奏详情**：7 天放大柱状图（点柱切换日期）、选中日摘要、24 小时时段剖面、较上期变化与七天明细；点某一天继续进入当天消息
+- **应用排行详情**：Top 4 堆叠占比、完整排行（占比 + 7 日 sparkline + 较上期趋势）；点某个应用继续进入该应用近 7 天的消息
+- **消息明细**：当天消息复用主页通知卡视觉，保留应用图标与时间；应用消息采用「细绳 + 结」时间线，日期用大结、每条消息用小结，卡片不再重复应用身份，滚过头部后浮出当前日期胶囊
+- **转场**：卡片/排行行与详情头部共享元素连续扩展，周围元素淡出；详情内容错峰入场、大数字滚动；打开详情时底部 Dock 淡出，返回按「列表 ← 一级详情 ← 消息明细」逐级回退
+- 消息卡可打开主页同款通知详情，删除后会同步刷新统计与当前消息列表
 
 ### 设置 · 外观与规则
 
@@ -128,7 +133,7 @@ cd TingFeng
 - **主题系统**：Material 3 `ThemeOverlay` 全量覆盖配色 attr，支持亮/暗自动切换与 Android 12+ 动态取色；主题色可生成三段色相渐变
 - **通知过滤**：在服务入口按包名 / 关键词拦截，配置变更实时生效
 - **液态玻璃**：基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 实时采样页面内容（vibrancy + Android 13+ 折射），统一材质封装在 `ui/components/TingLiquidGlass.kt`，顶栏、Dock、通知卡片、回到顶部按钮与底部弹窗共用同一套内衬与高光参数。模糊半径可在设置中分别调节外壳玻璃与卡片（0–40dp，初始 16dp）；导航栏玻璃、选中胶囊与长按玻璃板按设计比例使用更轻/更通透的参数。调参优先改 `TingLiquidGlass.kt`，也可克隆上游仓库运行 demo 实时对比 blur / 折射 / 透镜 / 色散 等效果
-- **动画**：统一放在 `ui/animation/`，如主题切换的圆形揭示（`createCircularReveal`）
+- **动画**：统一放在 `ui/animation/`；基础动画包括主题切换圆形揭示、新卡片入场、详情分区错峰淡入（`StaggeredReveal`）与数字滚动（`AnimatedCountText`）。跨页面转场用 `SharedTransitionLayout` + `sharedBounds`：列表卡片/排行行与详情头部共享同一 key，`AnimatedContent` 负责页面级淡入淡出与返回层级
 
 ### 项目结构
 
@@ -146,7 +151,7 @@ app/src/main/java/com/dreamct/tingfeng/
 │   ├── home/                  主页：堆叠卡片、搜索、多选、卡片样式引擎
 │   ├── navigation/            应用外壳（背景 + Dock）、三 tab 分页、顶栏动画接口
 │   ├── settings/              设置页：外观、通知过滤、服务开关
-│   ├── stats/                 统计页：近 7 天通知频率
+│   ├── stats/                 统计页与多级详情：近 7 天频率、每日节奏/应用排行、日/应用消息明细
 │   └── theme/                 主题枚举、渐变与取色工具
 └── utilities/                 壁纸、系统栏、权限相关工具
 ```
@@ -155,6 +160,14 @@ app/src/main/java/com/dreamct/tingfeng/
 
 ## 更新日志
 
+- **[0.3.0]**
+  - 新增：统计页多级下钻——每日节奏的「七天明细」可进入当天消息，应用排行可进入该应用近 7 天消息
+  - 新增：共享元素转场——卡片/排行行与详情头部连续扩展，周围元素淡出；详情内容错峰入场、大数字滚动；详情打开时 Dock 淡出，返回按层级回退
+  - 新增：每日节奏详情（7 天放大图可点选、24 小时时段剖面、上期对比与观察）、应用排行详情（Top 4 占比、完整排行、7 日 sparkline 与趋势）
+  - 新增：应用消息页的「细绳 + 结」时间线、当前日期浮动胶囊；通知卡复用主页视觉，可打开详情并删除
+  - 新增：可复用件 `TingBarChart`、`TingHourBarChart`、`TingNotificationTile`、`TingTimeline`、`TingAppIcon` 与动画 `StaggeredReveal`、`AnimatedCountText`
+  - 优化：统计数据查询扩展到 14 天（本期 + 上期），消息明细按需查询；应用图标异步加载并缓存
+  - 版本：0.3.0（versionCode 7）
 - **[0.2.2]**
   - 优化：液态玻璃导航栏交互——长按出现玻璃板后可拖动选页，点击切换时玻璃板形变并快速收束为选中背景；移除按滑动速度改变形状的逐帧重布局，改为跟手位移，消除变速滑动时的卡顿
   - 优化：新通知卡片入场时卡片列表与折叠区位置保持不变，已有卡片连续下移压缩，多张新卡依次交错入场
