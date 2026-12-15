@@ -216,6 +216,20 @@ class HomeFragment : Fragment(), TopBarAnimatable {
                 .flowWithLifecycle(viewLifecycleOwner.lifecycle, Lifecycle.State.STARTED)
                 .collectLatest(::onNotificationsChanged)
         }
+
+        // 冷启动首屏 resume 早于通知监听服务连接：订阅连接状态变化，
+        // 服务就绪后立即把顶栏徽标从「未运行」刷新为「运行中」，无需切页。
+        viewLifecycleOwner.lifecycleScope.launch {
+            Ting.connectionState.collect { refreshServiceState() }
+        }
+    }
+
+    /** 服务监控真实状态（权限 + 服务连接 + 未手动暂停），与设置页开关同源 */
+    private fun refreshServiceState() {
+        val ctx = requireContext()
+        notificationAccess.value = hasNotificationAccessPermission(ctx)
+        serviceRunning.value = notificationAccess.value && Ting.isConnected &&
+                !TingConfig.servicePaused(ctx)
     }
 
     /** ComposeView 上下各越界一个状态栏高度：顶栏从窗口最顶端开始绘制。 */
@@ -381,9 +395,7 @@ class HomeFragment : Fragment(), TopBarAnimatable {
     override fun onResume() {
         super.onResume()
         val ctx = requireContext()
-        notificationAccess.value = hasNotificationAccessPermission(ctx)
-        serviceRunning.value = notificationAccess.value && Ting.isConnected &&
-                !TingConfig.servicePaused(ctx)
+        refreshServiceState()
         if (composeView != null) {
             // 从设置页返回：卡片样式 / 壁纸可能已变化，触发重绘
             AppWallpaperApplier.applyConfigured(requireActivity(), Runnable {

@@ -37,10 +37,24 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
 /**
- * 液态玻璃统一视觉参数。
+ * 液态玻璃视觉参数集中定义（调参优先改这里）。
  *
  * 参考 iOS Liquid Glass 的常见参数：blur(16px)、半透明白色内衬
  * rgba(255,255,255,0.72)、高光边框 rgba(255,255,255,0.5)、内发光倒角。
+ *
+ * 调参文档：https://github.com/Kyant0/AndroidLiquidGlass
+ * 需要对比不同参数的实际效果时，可克隆该仓库运行其中的 demo，实时查看
+ * blur（模糊）/ refraction（折射带）/ lens（透镜）/ dispersion（色散）等效果，
+ * 再回到本文件修改基准值。
+ *
+ * 各玻璃表面在哪使用（可单独覆盖本文件默认值）：
+ * - 顶栏：TingTopBar.kt
+ * - 液态玻璃导航栏（Dock / 选中胶囊 / 长按玻璃板）：LiquidDock.kt
+ * - 普通 Dock：FloatingDock.kt
+ * - 主页悬浮操作容器：HomePage.kt（alignedGlass）
+ * - 通知卡片：ComposeNotificationPanel.kt
+ *
+ * 模糊半径由设置页滑块控制（见 [TingGlassBlur]），其余参数固定。
  */
 object TingLiquidGlassStyle {
     val blurRadius = 16.dp
@@ -60,12 +74,12 @@ object TingLiquidGlassStyle {
 }
 
 /**
- * 液态玻璃不透明度设置（Compose 状态承载，设置页滑块拖动时即时生效）。
+ * 液态玻璃内衬不透明度（固定视觉基准；设置页已改为模糊半径滑块，不再提供此项调节）。
  *
  * - [chrome]：顶栏 / Dock / 悬浮操作等外壳玻璃的内衬 alpha；
  * - [card]：液态玻璃通知卡片的内衬 alpha。
  *
- * null 表示使用主题默认值；持久化仍由 [TingConfig] 负责。
+ * null 表示使用主题默认值；持久化仍由 [TingConfig] 负责（兼容历史设置）。
  */
 object TingGlassOpacity {
 
@@ -114,6 +128,70 @@ object TingGlassOpacity {
     fun restoreChrome(context: Context, value: Float?) {
         chromeAlpha = value
         TingConfig.setGlassChromeAlpha(context, value)
+    }
+}
+
+/**
+ * 液态玻璃模糊半径设置（Compose 状态承载，设置页滑块拖动时即时生效）。
+ *
+ * - [chrome]：顶栏 / Dock / 悬浮操作等外壳玻璃的模糊半径；
+ * - [card]：液态玻璃通知卡片的模糊半径。
+ *
+ * null 表示使用主题默认值；持久化仍由 [TingConfig] 负责。
+ */
+object TingGlassBlur {
+
+    /** 滑块上限（dp）：模糊过强会明显增加 RenderEffect 开销 */
+    const val MAX_DP = 40f
+
+    /** 外壳玻璃默认模糊半径 */
+    const val DEFAULT_CHROME_DP = 16f
+
+    /** 液态玻璃卡片默认模糊半径 */
+    const val DEFAULT_CARD_DP = 16f
+
+    var chromeDp by mutableStateOf<Float?>(null)
+        private set
+
+    var cardDp by mutableStateOf<Float?>(null)
+        private set
+
+    private var loaded = false
+
+    /** 首次进入 Compose 页面时载入持久化配置（幂等） */
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        chromeDp = TingConfig.glassChromeBlur(context)
+        cardDp = TingConfig.glassCardBlur(context)
+    }
+
+    /** 外壳玻璃模糊半径（dp） */
+    fun chrome(): Float = chromeDp ?: DEFAULT_CHROME_DP
+
+    /** 液态玻璃卡片模糊半径（dp） */
+    fun card(): Float = cardDp ?: DEFAULT_CARD_DP
+
+    /** 导航栏玻璃：设计基准 10dp，随外壳模糊半径等比缩放 */
+    fun dock(): Float = chrome() * 0.625f
+
+    /** 导航栏选中胶囊：设计基准 24dp，随外壳模糊半径等比缩放 */
+    fun capsule(): Float = chrome() * 1.5f
+
+    fun setChrome(context: Context, valueDp: Float) {
+        chromeDp = valueDp.coerceIn(0f, MAX_DP)
+        TingConfig.setGlassChromeBlur(context, chromeDp)
+    }
+
+    fun setCard(context: Context, valueDp: Float) {
+        cardDp = valueDp.coerceIn(0f, MAX_DP)
+        TingConfig.setGlassCardBlur(context, cardDp)
+    }
+
+    /** 取消编辑时恢复原值（null = 回到主题默认） */
+    fun restoreChrome(context: Context, valueDp: Float?) {
+        chromeDp = valueDp
+        TingConfig.setGlassChromeBlur(context, valueDp)
     }
 }
 

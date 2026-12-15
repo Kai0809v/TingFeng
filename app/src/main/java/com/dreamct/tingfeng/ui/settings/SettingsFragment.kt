@@ -1,9 +1,12 @@
 package com.dreamct.tingfeng.ui.settings
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.text.TextUtils
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -40,13 +43,14 @@ import com.dreamct.tingfeng.service.Ting
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.about.AboutActivity
 import com.dreamct.tingfeng.ui.animation.ThemeRevealAnimator
-import com.dreamct.tingfeng.ui.components.TingGlassOpacity
+import com.dreamct.tingfeng.ui.components.TingGlassBlur
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassDialog
 import com.dreamct.tingfeng.ui.design.TingStyleProvider
 import com.dreamct.tingfeng.ui.design.TingView
 import com.dreamct.tingfeng.ui.design.UiStyle
 import com.dreamct.tingfeng.ui.navigation.TopBarAnimatable
 import com.dreamct.tingfeng.ui.theme.TingTheme
+import com.dreamct.tingfeng.ui.utils.FlowLayout
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
 import com.dreamct.tingfeng.utilities.applyStatusBarIconAppearance
 import com.dreamct.tingfeng.utilities.resolveStatusBarTop
@@ -222,6 +226,14 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         lp.topMargin = -top
         lp.bottomMargin = -top
         compose.layoutParams = lp
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        // 冷启动时监听服务连接晚于首屏：连接状态变化时同步开关真实状态
+        viewLifecycleOwner.lifecycleScope.launch {
+            Ting.connectionState.collect { refreshServiceSwitchState() }
+        }
     }
 
     override fun playTopBarEntrance() {
@@ -420,10 +432,9 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         fun dp(v: Float): Int = (v * density).toInt()
         var checked = styles.indexOf(current).coerceAtLeast(0)
 
-        TingGlassOpacity.load(context)
-        val dark = TingView.isDark(context)
-        // 取消 / 点击外部关闭时回滚透明度（滑块本身就是即时预览）
-        val originalAlpha = TingGlassOpacity.chromeAlpha
+        TingGlassBlur.load(context)
+        // 取消 / 点击外部关闭时回滚模糊半径（滑块本身就是即时预览）
+        val originalBlur = TingGlassBlur.chromeDp
         var applied = false
 
         val content = LinearLayout(context).apply {
@@ -448,9 +459,9 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
         }
         content.addView(group)
 
-        // 液态玻璃不透明度：仅在选中液态玻璃时展开，切换选项带进入/退出动画
-        val alphaLabel = TextView(context).apply {
-            text = "玻璃不透明度 ${(TingGlassOpacity.chrome(dark) * 100).roundToInt()}%"
+        // 液态玻璃模糊半径：仅在选中液态玻璃时展开，切换选项带进入/退出动画
+        val blurLabel = TextView(context).apply {
+            text = "玻璃模糊半径 ${TingGlassBlur.chrome().roundToInt()}dp"
             textSize = 13f
             setTextColor(
                 com.dreamct.tingfeng.ui.home.CardStyleEngine.themeColor(
@@ -459,17 +470,19 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             )
             setPadding(0, dp(10f), 0, 0)
         }
-        val alphaSlider = Slider(context).apply {
+        val blurSlider = Slider(context).apply {
             valueFrom = 0f
-            valueTo = 1f
-            value = TingGlassOpacity.chrome(dark).coerceIn(0f, 1f)
+            valueTo = TingGlassBlur.MAX_DP
+            stepSize = 1f
+            value = TingGlassBlur.chrome().coerceIn(0f, TingGlassBlur.MAX_DP)
             addOnChangeListener { _, value, _ ->
-                alphaLabel.text = "玻璃不透明度 ${(value * 100).roundToInt()}%"
-                TingGlassOpacity.setChrome(context, value)
+                blurLabel.text = "玻璃模糊半径 ${value.roundToInt()}dp"
+                TingGlassBlur.setChrome(context, value)
             }
         }
-        val alphaHint = TextView(context).apply {
-            text = "拖动即时生效：0% 为纯模糊，100% 为完全不透明。"
+        val blurHint = TextView(context).apply {
+            text = "拖动即时生效：数值越大，背景模糊越强（0dp 为不模糊）；" +
+                "初始值 ${TingGlassBlur.DEFAULT_CHROME_DP.roundToInt()}dp。"
             textSize = 12f
             setTextColor(
                 com.dreamct.tingfeng.ui.home.CardStyleEngine.themeColor(
@@ -477,25 +490,35 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                 )
             )
         }
-        val alphaBlock = LinearLayout(context).apply {
+        val blurBlock = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(alphaLabel)
-            addView(alphaSlider)
-            addView(alphaHint)
+            addView(blurLabel)
+            addView(blurSlider)
+            addView(blurHint)
+            // 「恢复默认」按钮暂不提供，需要时取消下面注释即可
+            // addView(com.google.android.material.button.MaterialButton(context).apply {
+            //     text = "恢复默认（${TingGlassBlur.DEFAULT_CHROME_DP.roundToInt()}dp）"
+            //     setOnClickListener {
+            //         blurSlider.value = TingGlassBlur.DEFAULT_CHROME_DP
+            //         blurLabel.text =
+            //             "玻璃模糊半径 ${TingGlassBlur.DEFAULT_CHROME_DP.roundToInt()}dp"
+            //         TingGlassBlur.setChrome(context, TingGlassBlur.DEFAULT_CHROME_DP)
+            //     }
+            // })
             visibility = if (current == UiStyle.LIQUID_GLASS) View.VISIBLE else View.GONE
         }
-        content.addView(alphaBlock)
+        content.addView(blurBlock)
 
         group.setOnCheckedChangeListener { _, id ->
             checked = (group.findViewById<RadioButton>(id)?.tag as? Int) ?: checked
             val show = styles.getOrNull(checked) == UiStyle.LIQUID_GLASS
             val target = if (show) View.VISIBLE else View.GONE
-            if (alphaBlock.visibility != target) {
+            if (blurBlock.visibility != target) {
                 TransitionManager.beginDelayedTransition(
                     content,
                     AutoTransition().setDuration(180)
                 )
-                alphaBlock.visibility = target
+                blurBlock.visibility = target
             }
         }
         content.addView(TextView(context).apply {
@@ -530,7 +553,7 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                 requireActivity().recreate()
             }
             .setOnDismissListener {
-                if (!applied) TingGlassOpacity.restoreChrome(context, originalAlpha)
+                if (!applied) TingGlassBlur.restoreChrome(context, originalBlur)
             }
             .show()
     }
@@ -550,14 +573,21 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
 
         val blocked = TingConfig.blockedPackages(ctx).toMutableSet()
+        // 兼容历史数据：旧版本误把应用名（如 "Shell"）写入包名列表，
+        // 包名必然包含 '.'，这里清掉这些无效项，避免列表出现重复应用
+        val invalidEntries = blocked.filterNot { it.contains('.') }
+        if (invalidEntries.isNotEmpty()) {
+            blocked.removeAll(invalidEntries.toSet())
+            TingConfig.setBlockedPackages(ctx, blocked)
+        }
         val keywords = TingConfig.blockedKeywords(ctx).toMutableSet()
 
-        val blockedList = sheet.findViewById<LinearLayout>(R.id.layout_blocked_list)!!
+        val blockedList = sheet.findViewById<FlowLayout>(R.id.layout_blocked_list)!!
         val emptyBlocked = sheet.findViewById<TextView>(R.id.txt_empty_blocked_apps)!!
         val contentBlocked = sheet.findViewById<View>(R.id.content_blocked_apps)!!
         val iconBlocked = sheet.findViewById<ImageView>(R.id.icon_blocked_apps)!!
 
-        val keywordsList = sheet.findViewById<LinearLayout>(R.id.layout_keywords_list)!!
+        val keywordsList = sheet.findViewById<FlowLayout>(R.id.layout_keywords_list)!!
         val emptyKeywords = sheet.findViewById<TextView>(R.id.txt_empty_keywords)!!
         val contentKeywords = sheet.findViewById<View>(R.id.content_keywords)!!
         val iconKeywords = sheet.findViewById<ImageView>(R.id.icon_keywords)!!
@@ -565,13 +595,25 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             R.id.et_keyword
         )!!
 
-        val pad = (12f * resources.displayMetrics.density).toInt()
-
         fun beginSheetTransition() {
             val scope = (sheet.rootView as? ViewGroup) ?: (sheet as ViewGroup)
             val transition = androidx.transition.AutoTransition().apply { duration = 220 }
             TransitionManager.beginDelayedTransition(scope, transition)
         }
+
+        // 标签列表使用局部布局动画：增删只影响对应标签，不再整块面板淡出淡入。
+        // 关闭父级层级动画：否则会把面板祖先一起纳入布局动画，
+        // 与 BottomSheetBehavior 的贴底定位冲突，导致整个面板跳到屏幕顶部。
+        fun createChipTransition(): android.animation.LayoutTransition =
+            android.animation.LayoutTransition().apply {
+                setDuration(android.animation.LayoutTransition.APPEARING, 180L)
+                setDuration(android.animation.LayoutTransition.DISAPPEARING, 140L)
+                setDuration(android.animation.LayoutTransition.CHANGING, 180L)
+                setAnimateParentHierarchy(false)
+            }
+
+        blockedList.layoutTransition = createChipTransition()
+        keywordsList.layoutTransition = createChipTransition()
 
         fun toggleSection(content: View, icon: ImageView) {
             val expand = content.visibility == View.GONE
@@ -580,93 +622,64 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
             icon.animate().rotation(if (expand) 180f else 0f).setDuration(220L).start()
         }
 
+        /** 批量重建标签（选择应用后）：关闭局部动画，避免所有标签一起闪烁 */
         fun refreshBlockedRows() {
-            beginSheetTransition()
+            val transition = blockedList.layoutTransition
+            blockedList.layoutTransition = null
             blockedList.removeAllViews()
             if (blocked.isEmpty()) {
                 emptyBlocked.visibility = View.VISIBLE
                 blockedList.visibility = View.GONE
-                return
-            }
-            emptyBlocked.visibility = View.GONE
-            blockedList.visibility = View.VISIBLE
-            for (pkg in blocked.sorted()) {
-                val appName = try {
-                    ctx.packageManager.getApplicationLabel(
-                        ctx.packageManager.getApplicationInfo(pkg, 0)
-                    ).toString()
-                } catch (e: Exception) {
-                    pkg
-                }
-                val row = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(pad, pad, pad, pad)
-                }
-                val nameView = TextView(ctx).apply {
-                    text = appName
-                    textSize = 14f
-                    layoutParams = LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                    )
-                }
-                val remove = ImageView(ctx).apply {
-                    setImageResource(R.drawable.close)
-                    setColorFilter(0x8A000000.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
-                    setOnClickListener {
+            } else {
+                emptyBlocked.visibility = View.GONE
+                blockedList.visibility = View.VISIBLE
+                for (pkg in blocked.sorted()) {
+                    val appName = try {
+                        ctx.packageManager.getApplicationLabel(
+                            ctx.packageManager.getApplicationInfo(pkg, 0)
+                        ).toString()
+                    } catch (e: Exception) {
+                        pkg
+                    }
+                    blockedList.addView(createFilterChip(ctx, appName) { chip ->
                         blocked.remove(pkg)
                         TingConfig.setBlockedPackages(ctx, blocked)
-                        refreshBlockedRows()
-                    }
+                        // 只移除当前标签：局部消失动画，不影响其他标签
+                        blockedList.removeView(chip)
+                        if (blocked.isEmpty()) {
+                            emptyBlocked.visibility = View.VISIBLE
+                            blockedList.visibility = View.GONE
+                        }
+                    })
                 }
-                row.addView(nameView)
-                row.addView(remove, ViewGroup.LayoutParams(
-                    (24f * resources.displayMetrics.density).toInt(),
-                    (24f * resources.displayMetrics.density).toInt()
-                ))
-                blockedList.addView(row)
             }
+            blockedList.layoutTransition = transition
         }
 
+        /** 批量重建标签（初始化）：关闭局部动画 */
         fun refreshKeywordRows() {
-            beginSheetTransition()
+            val transition = keywordsList.layoutTransition
+            keywordsList.layoutTransition = null
             keywordsList.removeAllViews()
             if (keywords.isEmpty()) {
                 emptyKeywords.visibility = View.VISIBLE
                 keywordsList.visibility = View.GONE
-                return
-            }
-            emptyKeywords.visibility = View.GONE
-            keywordsList.visibility = View.VISIBLE
-            for (kw in keywords.sorted()) {
-                val row = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(pad, pad, pad, pad)
-                }
-                val kwView = TextView(ctx).apply {
-                    text = kw
-                    textSize = 14f
-                    layoutParams = LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                    )
-                }
-                val remove = ImageView(ctx).apply {
-                    setImageResource(R.drawable.close)
-                    setColorFilter(0x8A000000.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
-                    setOnClickListener {
+            } else {
+                emptyKeywords.visibility = View.GONE
+                keywordsList.visibility = View.VISIBLE
+                for (kw in keywords.sorted()) {
+                    keywordsList.addView(createFilterChip(ctx, kw) { chip ->
                         keywords.remove(kw)
                         TingConfig.setBlockedKeywords(ctx, keywords)
-                        refreshKeywordRows()
-                    }
+                        keywordsList.removeView(chip)
+                        if (keywords.isEmpty()) {
+                            emptyKeywords.visibility = View.VISIBLE
+                            keywordsList.visibility = View.GONE
+                        }
+                    })
                 }
-                row.addView(kwView)
-                row.addView(remove, ViewGroup.LayoutParams(
-                    (24f * resources.displayMetrics.density).toInt(),
-                    (24f * resources.displayMetrics.density).toInt()
-                ))
-                keywordsList.addView(row)
             }
+            keywordsList.layoutTransition = transition
         }
 
         sheet.findViewById<View>(R.id.header_blocked_apps).setOnClickListener {
@@ -700,8 +713,9 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                 MaterialAlertDialogBuilder(ctx)
                     .setTitle("选择要屏蔽的应用")
                     .setMultiChoiceItems(names, checked) { _, which, isChecked ->
-                        if (isChecked) blocked.add(items[which].second)
-                        else blocked.remove(items[which].second)
+                        // 屏蔽名单存的是包名（items[which].first），不是展示用的应用名
+                        if (isChecked) blocked.add(items[which].first)
+                        else blocked.remove(items[which].first)
                     }
                     .setPositiveButton("确定") { _, _ ->
                         TingConfig.setBlockedPackages(ctx, blocked)
@@ -722,7 +736,24 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
                     keywords.add(kw)
                     TingConfig.setBlockedKeywords(ctx, keywords)
                     input.setText("")
-                    refreshKeywordRows()
+                    // 只追加新标签：局部出现动画，其他标签保持不动
+                    emptyKeywords.visibility = View.GONE
+                    keywordsList.visibility = View.VISIBLE
+                    val chip = createFilterChip(ctx, kw) { removed ->
+                        keywords.remove(kw)
+                        TingConfig.setBlockedKeywords(ctx, keywords)
+                        keywordsList.removeView(removed)
+                        if (keywords.isEmpty()) {
+                            emptyKeywords.visibility = View.VISIBLE
+                            keywordsList.visibility = View.GONE
+                        }
+                    }
+                    // 按排序插入，保持标签顺序稳定
+                    val sortedIndex = keywords.sorted().indexOf(kw)
+                    keywordsList.addView(
+                        chip,
+                        sortedIndex.coerceIn(0, keywordsList.childCount)
+                    )
                 }
             }
         }
@@ -757,6 +788,93 @@ class SettingsFragment : Fragment(), TopBarAnimatable {
 
         TingLiquidGlassDialog.applyGlass(dialog)
         dialog.show()
+    }
+
+    /**
+     * 通知过滤面板中的可删除标签：文字 + 警告色叉号，按钮样式描边。
+     *
+     * 宽度随内容自适应；叉号颜色取主题 colorError（警告色），
+     * 主题中不存在时回退为红色。超长内容由 TextView 省略，
+     * 外层 FlowLayout 负责在一行装不下时换行。
+     */
+    private fun createFilterChip(
+        context: android.content.Context,
+        text: String,
+        onRemove: (View) -> Unit
+    ): View {
+        val density = resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).toInt()
+
+        val outlineColor =
+            TingView.color(context, MaterialR.attr.colorOutline, 0xFFC7C4D4.toInt())
+        val errorColor =
+            TingView.color(context, AppCompatR.attr.colorError, 0xFFFF0000.toInt())
+        val textColor =
+            TingView.color(context, MaterialR.attr.colorOnSurface, 0xFF1C1917.toInt())
+
+        val chip = com.google.android.material.card.MaterialCardView(context).apply {
+            layoutParams = ViewGroup.MarginLayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = dp(8f)
+                bottomMargin = dp(8f)
+            }
+            cardElevation = 0f
+            radius = dp(16f).toFloat()
+            strokeWidth = dp(1f)
+            setStrokeColor(ColorStateList.valueOf(outlineColor))
+            setCardBackgroundColor(Color.TRANSPARENT)
+            // 只有右侧叉号可点击，标签本身不响应点击
+            isClickable = false
+            isFocusable = false
+        }
+
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12f), dp(6f), dp(6f), dp(6f))
+        }
+
+        val label = TextView(context).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(textColor)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            // 预留面板内边距 + 叉号宽度，保证超长内容先省略、叉号始终可见且不越界
+            maxWidth = (resources.displayMetrics.widthPixels -
+                    dp(16f) * 4 - dp(8f) - dp(18f) - dp(26f))
+                .coerceAtLeast(dp(96f))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val ripple = TypedValue()
+        context.theme.resolveAttribute(
+            android.R.attr.selectableItemBackgroundBorderless,
+            ripple,
+            true
+        )
+        val close = ImageView(context).apply {
+            setImageResource(R.drawable.close)
+            setColorFilter(errorColor, android.graphics.PorterDuff.Mode.SRC_IN)
+            contentDescription = "移除 $text"
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+            if (ripple.resourceId != 0) setBackgroundResource(ripple.resourceId)
+            layoutParams = LinearLayout.LayoutParams(dp(24f), dp(24f)).apply {
+                marginStart = dp(2f)
+            }
+            setOnClickListener { onRemove(chip) }
+        }
+
+        content.addView(label)
+        content.addView(close)
+        chip.addView(content)
+        return chip
     }
 
     // ------------------------- 服务监控 -------------------------

@@ -14,6 +14,8 @@ object TingConfig {
     private const val KEY_UI_STYLE = "ui_style"
     private const val KEY_GLASS_CHROME_ALPHA = "glass_chrome_alpha"
     private const val KEY_GLASS_CARD_ALPHA = "glass_card_alpha"
+    private const val KEY_GLASS_CHROME_BLUR = "glass_chrome_blur"
+    private const val KEY_GLASS_CARD_BLUR = "glass_card_blur"
     private const val KEY_CARD_STYLE_TYPE = "card_style_type"
     private const val KEY_CARD_GRADIENT_ID = "card_gradient_id"
     private const val KEY_CARD_LIQUID_GLOSS = "card_liquid_gloss"
@@ -122,7 +124,7 @@ object TingConfig {
             .getString(KEY_UI_STYLE, "wind_note") ?: "wind_note"
     }
 
-    // ------------------------- 液态玻璃不透明度 -------------------------
+    // ------------------------- 液态玻璃内衬不透明度（历史设置，仅保留兼容读取） -------------------------
 
     /** 外壳玻璃内衬 alpha（顶栏 / Dock / 悬浮操作）；null = 使用主题默认值 */
     @JvmStatic
@@ -158,6 +160,46 @@ object TingConfig {
                     remove(KEY_GLASS_CARD_ALPHA)
                 } else {
                     putFloat(KEY_GLASS_CARD_ALPHA, value.coerceIn(0f, 1f))
+                }
+            }
+    }
+
+    // ------------------------- 液态玻璃模糊半径（dp） -------------------------
+
+    /** 外壳玻璃模糊半径（顶栏 / Dock / 悬浮操作）；null = 使用主题默认值 */
+    @JvmStatic
+    fun glassChromeBlur(context: Context): Float? =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_GLASS_CHROME_BLUR, Float.NaN)
+            .takeIf { !it.isNaN() }
+
+    @JvmStatic
+    fun setGlassChromeBlur(context: Context, value: Float?) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit {
+                if (value == null) {
+                    remove(KEY_GLASS_CHROME_BLUR)
+                } else {
+                    putFloat(KEY_GLASS_CHROME_BLUR, value.coerceAtLeast(0f))
+                }
+            }
+    }
+
+    /** 液态玻璃卡片模糊半径；null = 使用默认值 */
+    @JvmStatic
+    fun glassCardBlur(context: Context): Float? =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getFloat(KEY_GLASS_CARD_BLUR, Float.NaN)
+            .takeIf { !it.isNaN() }
+
+    @JvmStatic
+    fun setGlassCardBlur(context: Context, value: Float?) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit {
+                if (value == null) {
+                    remove(KEY_GLASS_CARD_BLUR)
+                } else {
+                    putFloat(KEY_GLASS_CARD_BLUR, value.coerceAtLeast(0f))
                 }
             }
     }

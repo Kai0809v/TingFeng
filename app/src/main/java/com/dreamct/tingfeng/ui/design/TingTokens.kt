@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import com.dreamct.tingfeng.ui.components.TingGlassBlur
 import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +76,7 @@ fun TingStyleProvider(
 ) {
     val context = LocalContext.current
     TingGlassOpacity.load(context)
+    TingGlassBlur.load(context)
     val tokens = remember(specOverride) {
         TingTokens.resolve(context).let { resolved ->
             if (specOverride == null) resolved else resolved.copy(spec = specOverride)

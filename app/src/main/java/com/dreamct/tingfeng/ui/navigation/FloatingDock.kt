@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,17 +48,21 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
+import com.dreamct.tingfeng.ui.components.TingGlassBlur
 import com.dreamct.tingfeng.ui.components.TingGlassOpacity
-import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.tingLiquidGlass
 import com.dreamct.tingfeng.ui.design.TingDockVariant
 import com.dreamct.tingfeng.ui.design.TingStyleSpec
@@ -67,7 +72,7 @@ import com.google.android.material.R as MaterialR
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 
-private data class DockDestination(
+internal data class DockDestination(
     /** 对应 [MainPagerAdapter] 的页位置 */
     val position: Int,
     val labelRes: Int,
@@ -75,7 +80,7 @@ private data class DockDestination(
     val selectedIconRes: Int
 )
 
-private val dockDestinations = listOf(
+internal val dockDestinations = listOf(
     DockDestination(
         MainPagerAdapter.POSITION_UTILS,
         R.string.title_statistics,
@@ -90,6 +95,15 @@ private val dockDestinations = listOf(
     )
 )
 
+/**
+ * Dock 顶部到窗口底部的距离（dp）。
+ * Dock 位于应用外壳的 Compose 树中，页面内的悬浮按钮读不到它的位置，
+ * 由外壳写入这里，页面据此把悬浮容器底端对齐到 Dock 顶部上方。
+ */
+internal object DockMetrics {
+    var topOffsetDp by mutableFloatStateOf(0f)
+}
+
 @Composable
 internal fun FloatingDockContent(
     selectedDestination: Int,
@@ -98,11 +112,25 @@ internal fun FloatingDockContent(
     glassBackdrop: Backdrop? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val spec = remember { TingStyleSpec.current(context) }
+    // 液态玻璃导航栏使用独立实现：选中玻璃回弹 + 拖动选页 + Q 弹形变
+    // （外壳未提供整页采样源时仍走下方旧实现）
+    if (spec.dock == TingDockVariant.LIQUID && Build.VERSION.SDK_INT >= 31 &&
+        glassBackdrop != null
+    ) {
+        LiquidDock(
+            selectedDestination = selectedDestination,
+            onSelect = onSelect,
+            glassBackdrop = glassBackdrop,
+            modifier = modifier
+        )
+        return
+    }
+
     // 主题化配色：从 Activity 主题 attr 解析三容器色（三段色相渐变）与
     // onPrimaryContainer（图标/文字）。主题切换 = recreate Activity，
     // ComposeView 重建时自然拿到新主题，无需额外监听。
-    val context = LocalContext.current
-    val spec = remember { TingStyleSpec.current(context) }
     val gradStart = remember { dockColor(context, MaterialR.attr.colorPrimaryContainer, 0xFFD4E3FF) }
     val gradMid = remember { dockColor(context, MaterialR.attr.colorSecondaryContainer, 0xFFB8EAFF) }
     val gradEnd = remember { dockColor(context, MaterialR.attr.colorTertiaryContainer, 0xFF9EEFFD) }
@@ -202,8 +230,9 @@ internal fun FloatingDockContent(
 
         TingDockVariant.AURORA -> auroraModifier
 
-        // 液态玻璃：与顶栏共用统一材质（blur 16dp + vibrancy + API33+ lens +
+        // 液态玻璃：与顶栏共用统一材质（blur + vibrancy + API33+ lens +
         // 白色内衬/高光边框/内发光倒角），采样 Activity 外壳的整页内容。
+        // 参数集中在 TingLiquidGlass.kt；调参文档 https://github.com/Kyant0/AndroidLiquidGlass
         TingDockVariant.LIQUID -> if (liquid) Modifier
             .clip(dockShape)
             .tingLiquidGlass(
@@ -211,7 +240,7 @@ internal fun FloatingDockContent(
                 shape = dockShape,
                 isDark = dark,
                 tint = surface.copy(alpha = TingGlassOpacity.chrome(dark)),
-                blurRadius = TingLiquidGlassStyle.blurRadius
+                blurRadius = TingGlassBlur.chrome().dp
             )
         else auroraModifier
     }
@@ -276,11 +305,12 @@ private fun dockColor(context: android.content.Context, @AttrRes attr: Int, fall
 }
 
 @Composable
-private fun DockItem(
+internal fun DockItem(
     destination: DockDestination,
     selected: Boolean,
     onColor: Color,
     instrument: Boolean,
+    clickable: Boolean = true,
     onClick: () -> Unit
 ) {
     val label = stringResource(destination.labelRes)
@@ -291,9 +321,14 @@ private fun DockItem(
             .height(58.dp)
             // 先裁圆角再挂点击：按压水波纹被限制在胶囊内，不再出现方形灰块
             .clip(RoundedCornerShape(26.dp))
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(vertical = 5.dp),
+            .then(if (clickable) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics {
+                contentDescription = label
+                // 拖动选页模式下由手势统一处理点击，这里只保留无障碍动作
+                if (!clickable) this.onClick(label) { onClick(); true }
+            }
+            // 上少下多：把内容整体上移半个字形留白差，使「图标到上边框」与「文字到下边框」视觉相等
+            .padding(top = 4.5.dp, bottom = 5.5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -307,7 +342,7 @@ private fun DockItem(
             ),
             modifier = Modifier.size(if (instrument) 21.dp else 23.dp)
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = label,
             color = onColor.copy(alpha = if (selected) 1f else 0.68f),
@@ -315,7 +350,16 @@ private fun DockItem(
             fontFamily = if (instrument) FontFamily.Monospace else FontFamily.SansSerif,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = TextAlign.Center,
-            maxLines = 1
+            maxLines = 1,
+            style = TextStyle(
+                // 去掉字形行高上的多余留白，让「图标到上边框」与「文字到下边框」的视觉间距一致
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeight = 12.sp,
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.None
+                )
+            )
         )
     }
 }

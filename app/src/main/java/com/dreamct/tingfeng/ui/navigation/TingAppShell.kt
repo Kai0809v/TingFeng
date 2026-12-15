@@ -3,9 +3,12 @@ package com.dreamct.tingfeng.ui.navigation
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,12 +20,14 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.viewpager2.widget.ViewPager2
 import com.dreamct.tingfeng.service.TingConfig
 import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
+import com.dreamct.tingfeng.ui.design.TingDockVariant
 import com.dreamct.tingfeng.ui.design.TingStyleProvider
 import com.dreamct.tingfeng.ui.design.TingStyleSpec
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
@@ -51,6 +56,16 @@ fun TingAppShell(pager: ViewPager2) {
     val backdrop = rememberLayerBackdrop()
     val wallpaper by AppWallpaperApplier.wallpaperState.collectAsState()
     val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+
+    // Dock 顶部到窗口底部的距离，供页面内悬浮按钮对齐 Dock 顶部
+    // = 系统导航条 + Dock 外层 8dp 边距 + Dock 高度（液态玻璃 70dp / 其余 74dp）
+    val liquidDock = realGlass && spec.dock == TingDockVariant.LIQUID
+    val navBarBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    SideEffect {
+        DockMetrics.topOffsetDp =
+            navBarBottom.value + 8f + if (liquidDock) 70f else 74f
+    }
 
     // Dock 选中态跟随 pager 当前页（含 recreate 后按保存状态恢复）
     var selectedDestination by remember(pager) {

@@ -152,6 +152,18 @@ class CardEntranceAnimator(
      * 按剩余进度折算成负值 —— 卡片先停在最终位置上方，随着入场进度向下落位。
      * [position] 是卡片在当前列表中的下标。
      */
+    /**
+     * 折叠堆叠的压缩进度：新增卡片整体落位的比例。
+     * 0 = 完全保持旧布局（折叠区还没被压下去），1 = 全部落位（无入场动画）。
+     * 折叠区按这个进度从「上一层」连续滑入当前层，避免换层瞬间跳变。
+     */
+    fun foldProgress(): Float {
+        if (entries.isEmpty()) return 1f
+        var sum = 0f
+        entries.values.forEach { sum += it.progress }
+        return sum / entries.size
+    }
+
     fun pendingOffsetPx(ids: List<Long>, position: Int, stepPx: Int): Int {
         if (entries.isEmpty() || position < 0) return 0
         var remaining = 0f

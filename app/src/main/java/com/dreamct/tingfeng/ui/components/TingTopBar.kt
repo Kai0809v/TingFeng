@@ -110,11 +110,14 @@ fun TingTopBar(
     val barModifier = when {
         realGlass -> Modifier
             .fillMaxWidth()
+            // 玻璃参数与调参文档见 TingLiquidGlass.kt
+            // （https://github.com/Kyant0/AndroidLiquidGlass 可下载 demo 实时对比参数）
             .tingLiquidGlass(
                 backdrop = requireNotNull(backdrop),
                 shape = glassShape,
                 isDark = tokens.isDark,
-                tint = tokens.surface.copy(alpha = glassAlpha)
+                tint = tokens.surface.copy(alpha = glassAlpha),
+                blurRadius = TingGlassBlur.chrome().dp
             )
 
         variant == TingHeaderVariant.GLASS -> Modifier

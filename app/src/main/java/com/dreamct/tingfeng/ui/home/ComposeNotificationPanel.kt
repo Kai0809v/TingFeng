@@ -87,6 +87,7 @@ import com.dreamct.tingfeng.ui.animation.CardEntranceAnimator
 import com.dreamct.tingfeng.ui.background.TingBackgroundPainter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.dreamct.tingfeng.ui.components.TingGlassBlur
 import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.WindLineArt
@@ -447,30 +448,36 @@ private fun ComposeCardStack(
                     onLongPress = { onEnterSelection(log) },
                     onToggleSelection = { onToggleSelection(log) },
                     modifier = Modifier
-                        .offset {
-                            // 入场进度在布局阶段读取：动画帧只触发重新布局，不重组卡片
-                            IntOffset(
-                                cardLeftPx,
-                                placement.top + entranceAnimator.pendingOffsetPx(
+                        .offset { IntOffset(cardLeftPx, placement.top) }
+                        .zIndex((notifications.size - placement.position).toFloat())
+                        .graphicsLayer {
+                            // 入场进度在绘制阶段读取：graphicsLayer 的快照读取只更新图层，
+                            // 不重组也不重新布局。放到布局阶段（offset lambda）读取时，
+                            // 动画最后一帧的进度不会触发重新布局，列表会停在半路——
+                            // 表现为新卡片卡在顶栏后面、卡片间距异常，直到下次滚动才恢复。
+                            if (folded) {
+                                // 折叠区随新卡片入场一起「被压下去」：从上一层的位置/缩放
+                                // 连续滑入当前层，避免换层瞬间产生间距和层数突变。
+                                val foldProgress = entranceAnimator.foldProgress()
+                                translationY =
+                                    (placement.compressFromTop - placement.top) * (1f - foldProgress)
+                                val foldScale = placement.compressFromScale +
+                                    (placement.scale - placement.compressFromScale) * foldProgress
+                                scaleX = foldScale
+                                scaleY = foldScale
+                                alpha = 1f
+                            } else {
+                                translationY = entranceAnimator.pendingOffsetPx(
                                     ids,
                                     placement.position,
                                     stepPx
-                                )
-                            )
+                                ).toFloat()
+                                val entranceScale = entrance?.scale ?: 1f
+                                scaleX = visualScale * entranceScale
+                                scaleY = visualScale * entranceScale
+                                alpha = entrance?.alpha ?: 1f
+                            }
                         }
-                        .zIndex((notifications.size - placement.position).toFloat())
-                        .then(
-                            // 无折叠缩放且无入场动画时跳过 graphicsLayer，少建一层离屏层
-                            if ((folded && visualScale != 1f) || entrance != null) {
-                                Modifier.graphicsLayer {
-                                    // 在绘制阶段读取进度：动画帧不触发重组
-                                    val entranceScale = entrance?.scale ?: 1f
-                                    scaleX = visualScale * entranceScale
-                                    scaleY = visualScale * entranceScale
-                                    alpha = entrance?.alpha ?: 1f
-                                }
-                            } else Modifier
-                        )
                         .size(cardWidth, 108.dp)
                 )
             }
@@ -482,7 +489,12 @@ private data class CardPlacement(
     val position: Int,
     val top: Int,
     val scale: Float,
-    val folded: Boolean
+    val folded: Boolean,
+    /** 折叠层级：0=展开区，1 起为折叠堆叠层深 */
+    val depth: Int = 0,
+    /** 折叠压缩动画的起点（上一层的位置/缩放）：新卡片入场时从这里滑入当前层 */
+    val compressFromTop: Int = top,
+    val compressFromScale: Float = scale
 )
 
 /** 滚动动画持有者：不触发重组，仅用于手势 / 回顶时取消正在进行的动画 */
@@ -557,7 +569,30 @@ private fun stackPlacements(
         else lastExpandedTop + stackOffset
         if (top < viewportBottom && top + cardHeight > 0) {
             val scale = (1f - (depth - fraction) * HFConfig.stackScaleStep).coerceAtLeast(HFConfig.stackMinScale)
-            output += CardPlacement(position, top, scale, folded = true)
+            // 压缩动画起点 = 上一层的位置与缩放：depth=1 时是展开区最后一格，
+            // depth>=2 时是上一层的 peek 位置。新卡片入场时按入场进度从这里滑入当前层，
+            // 让折叠区像被上面的卡片逐渐压下去，而不是瞬间换层。
+            val prevReveal = if (depth >= 2) {
+                (peek / (1 shl (depth - 2).coerceIn(0, 20))).coerceAtLeast(1)
+            } else {
+                reveal
+            }
+            val prevTop = if (depth == 1) {
+                lastExpandedTop
+            } else {
+                lastExpandedTop + (stackOffset - reveal) - (fraction * prevReveal).toInt()
+            }
+            val prevScale = (1f - (depth - 1 - fraction) * HFConfig.stackScaleStep)
+                .coerceAtLeast(HFConfig.stackMinScale)
+            output += CardPlacement(
+                position = position,
+                top = top,
+                scale = scale,
+                folded = true,
+                depth = depth,
+                compressFromTop = prevTop,
+                compressFromScale = prevScale
+            )
         }
     }
     return output
@@ -595,7 +630,7 @@ private fun ComposeNotificationCard(
     val presetColors = remember(styleVersion) { preset.colors.map { Color(it) } }
     val liquid = style == CardStyleEngine.TYPE_LIQUID
     // 毛玻璃：blur + 75% 表面，保证正文可读；
-    // 液态玻璃：内衬 alpha 由设置页「卡片不透明度」滑块控制（默认 45%），
+    // 液态玻璃：内衬沿用默认 alpha（45%），模糊半径由设置页「卡片模糊半径」滑块控制，
     // 保留足够的背景透出与折射，突出玻璃质感。
     val glassSurface = if (dark) Color(0xC021262D) else Color(0xC0F7FAFD)
     val foldedGlassSurface = if (dark) Color(0xFF23272C) else Color(0xFFF2F5F9)
@@ -653,7 +688,9 @@ private fun ComposeNotificationCard(
                     shape = shape,
                     isDark = dark,
                     tint = tintColor,
-                    blurRadius = TingLiquidGlassStyle.blurRadius,
+                    // 模糊半径跟随设置页滑块；其余玻璃参数见 TingLiquidGlass.kt
+                    // （调参文档：https://github.com/Kyant0/AndroidLiquidGlass）
+                    blurRadius = TingGlassBlur.card().dp,
                     // 液态玻璃卡片：更宽的折射带 + 更强位移 + 纵深 + 色散
                     refractionHeight = if (liquid) {
                         TingLiquidGlassStyle.cardRefractionHeight

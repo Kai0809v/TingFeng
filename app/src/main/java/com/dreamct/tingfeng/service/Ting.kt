@@ -21,6 +21,9 @@ import com.dreamct.tingfeng.utilities.hasNotificationAccessPermission
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** * 服务端核心修改点：
@@ -34,6 +37,10 @@ class Ting : NotificationListenerService() {
         @Volatile
         var isConnected: Boolean = false
             private set
+
+        /** 监听服务连接状态：冷启动时连接晚于首屏，UI 订阅它即时刷新「运行中」状态 */
+        private val _connectionState = MutableStateFlow(false)
+        val connectionState: StateFlow<Boolean> = _connectionState.asStateFlow()
 
         @Volatile
         private var isBinding: Boolean = false
@@ -107,6 +114,7 @@ class Ting : NotificationListenerService() {
         super.onListenerConnected()
         Log.d(tag, "Listener connected")
         isConnected = true
+        _connectionState.value = true
 
         // 核心修改 1：连接成功后立即开启前台服务
         // 这将进程优先级提升，防止被 LMK (Low Memory Killer) 杀掉
@@ -117,6 +125,7 @@ class Ting : NotificationListenerService() {
         super.onListenerDisconnected()
         Log.w(tag, "Listener disconnected")
         isConnected = false
+        _connectionState.value = false
 
         // 核心修改 2：不要立即重连，使用协程延迟重连
         // 立即重连容易触发系统保护机制（Crash Loop Detection）导致被永久屏蔽

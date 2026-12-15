@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
@@ -76,11 +77,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dreamct.tingfeng.R
 import com.dreamct.tingfeng.data.NotificationLog
+import com.dreamct.tingfeng.ui.components.TingGlassBlur
 import com.dreamct.tingfeng.ui.components.TingGlassOpacity
 import com.dreamct.tingfeng.ui.components.TingLiquidGlassStyle
 import com.dreamct.tingfeng.ui.components.tingLiquidGlass
 import com.dreamct.tingfeng.ui.design.LocalTingTokens
 import com.dreamct.tingfeng.ui.design.TingHeaderVariant
+import com.dreamct.tingfeng.ui.navigation.DockMetrics
 import com.dreamct.tingfeng.utilities.AppWallpaperApplier
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
@@ -126,6 +129,8 @@ fun HomePage(
     val tokens = LocalTingTokens.current
     val density = LocalDensity.current
     val context = LocalContext.current
+    // 页面容器底部可能比屏幕底部更低（状态栏导致的溢出），悬浮按钮需按屏幕底部校准
+    var boxBottomPx by remember { mutableIntStateOf(0) }
 
     // 面板玻璃共享层：顶栏 / FAB 采样「背景 + 滚动卡片」的实时内容
     val backdrop = remember { mutableStateOf<LayerBackdrop?>(null) }
@@ -151,7 +156,9 @@ fun HomePage(
         else -> HomeEmptyState.NO_DATA
     }
 
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().onGloballyPositioned {
+        boxBottomPx = it.boundsInWindow().bottom.roundToInt()
+    }) {
         ComposeNotificationPanel(
             notifications = notifications,
             scrollToTopRequest = scrollToTopRequest,
@@ -202,7 +209,8 @@ fun HomePage(
             allSelected = allSelected,
             hasSelection = selectedIds.isNotEmpty(),
             unreadCount = unreadCount,
-            statusBarTopPx = statusBarTopPx,
+            extraBottomPx = (boxBottomPx - context.resources.displayMetrics.heightPixels)
+                .coerceAtLeast(0),
             backdrop = backdrop.value,
             backdropOrigin = backdropOrigin.value,
             onUp = onScrollToTop,
@@ -606,7 +614,8 @@ private fun BoxScope.HomeFloatingActions(
     allSelected: Boolean,
     hasSelection: Boolean,
     unreadCount: Int,
-    statusBarTopPx: Int,
+    /** 页面容器底部超出屏幕底部的像素数，用于把容器底端对齐到屏幕坐标系 */
+    extraBottomPx: Int,
     backdrop: LayerBackdrop?,
     backdropOrigin: Offset,
     onUp: () -> Unit,
@@ -615,7 +624,9 @@ private fun BoxScope.HomeFloatingActions(
 ) {
     val tokens = LocalTingTokens.current
     val density = LocalDensity.current
-    val statusBarDp = with(density) { statusBarTopPx.toDp() }
+    // Dock 顶部到窗口底部的距离（由应用外壳发布）
+    val dockTopOffset = DockMetrics.topOffsetDp
+    val extraBottom = with(density) { extraBottomPx.toDp() }
     val glass = tokens.spec.glassChrome && Build.VERSION.SDK_INT >= 31 && backdrop != null
     val shape = if (glass) RoundedCornerShape(50) else RoundedCornerShape(36.dp)
 
@@ -625,7 +636,9 @@ private fun BoxScope.HomeFloatingActions(
         exit = fadeOut(animationSpec = tween(durationMillis = 160)),
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = 16.dp, bottom = 104.dp + statusBarDp)
+            // 容器底端固定：Dock 顶部上方 2dp
+            // 这样按钮增减、容器高度变化时，底端始终停在导航栏上方 2dp，不会进入导航栏区域
+            .padding(end = 16.dp, bottom = (dockTopOffset + 2f).dp + extraBottom)
     ) {
         val material = if (glass) {
             Modifier
@@ -750,6 +763,9 @@ private fun FabUpButton(
 /**
  * 液态玻璃修饰：以 [layer]（通知面板记录的「背景 + 滚动卡片」层）为采样源，
  * 按层原点与当前节点窗口坐标平移，保证玻璃读到的内容与背后真实像素对齐。
+ *
+ * 玻璃参数集中在 TingLiquidGlass.kt；调参文档：
+ * https://github.com/Kyant0/AndroidLiquidGlass（可运行 demo 实时对比不同参数）
  */
 @Composable
 private fun Modifier.alignedGlass(
@@ -777,6 +793,7 @@ private fun Modifier.alignedGlass(
             backdrop = glassBackdrop,
             shape = shape,
             isDark = isDark,
-            tint = tint
+            tint = tint,
+            blurRadius = TingGlassBlur.chrome().dp
         )
 }

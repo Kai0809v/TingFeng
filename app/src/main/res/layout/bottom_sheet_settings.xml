@@ -145,12 +145,11 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:padding="16dp" />
 
-                <!-- 已屏蔽应用列表（动态行：应用名 + 移除按钮） -->
-                <LinearLayout
+                <!-- 已屏蔽应用标签（流式布局：按内容自适应，装不下自动换行） -->
+                <com.dreamct.tingfeng.ui.utils.FlowLayout
                     android:id="@+id/layout_blocked_list"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
                     android:visibility="gone" />
 
             </LinearLayout>
@@ -286,12 +285,11 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:padding="16dp" />
 
-                <!-- 关键词列表容器 -->
-                <LinearLayout
+                <!-- 已屏蔽关键词标签（流式布局：按内容自适应，装不下自动换行） -->
+                <com.dreamct.tingfeng.ui.utils.FlowLayout
                     android:id="@+id/layout_keywords_list"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
                     android:visibility="gone" />
 
             </LinearLayout>

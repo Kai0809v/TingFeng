@@ -71,7 +71,7 @@ import com.dreamct.tingfeng.ui.components.TingChevronEnter
 import com.dreamct.tingfeng.ui.components.TingChevronExpand
 import com.dreamct.tingfeng.ui.components.TingChevronForward
 import com.dreamct.tingfeng.ui.components.TingDivider
-import com.dreamct.tingfeng.ui.components.TingGlassOpacity
+import com.dreamct.tingfeng.ui.components.TingGlassBlur
 import com.dreamct.tingfeng.ui.components.TingPageScaffold
 import com.dreamct.tingfeng.ui.components.TingRow
 import com.dreamct.tingfeng.ui.components.TingSectionHeader
@@ -542,17 +542,17 @@ private fun CardStyleSettings(
                     refreshHome()
                 }
             )
-            // 仅在液态玻璃卡片下提供不透明度调节：滑块拖动即时反映到下方预览
+            // 仅在液态玻璃卡片下提供模糊半径调节：滑块拖动即时反映到下方预览
             AnimatedVisibility(
                 visible = styleType == CardStyleEngine.TYPE_LIQUID,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
-                GlassOpacitySlider(
-                    title = "卡片不透明度",
-                    alpha = TingGlassOpacity.card(),
-                    onAlphaChange = { value ->
-                        TingGlassOpacity.setCard(context, value)
+                GlassBlurSlider(
+                    title = "卡片模糊半径",
+                    blurDp = TingGlassBlur.card(),
+                    onBlurChange = { value ->
+                        TingGlassBlur.setCard(context, value)
                         styleVersion++
                         refreshHome()
                     }
@@ -604,12 +604,12 @@ private fun CardStyleSettings(
     }
 }
 
-/** 液态玻璃不透明度滑块（0% = 纯模糊，100% = 完全不透明），拖动即时生效。 */
+/** 液态玻璃模糊半径滑块（0dp = 不模糊），拖动即时生效。 */
 @Composable
-private fun GlassOpacitySlider(
+private fun GlassBlurSlider(
     title: String,
-    alpha: Float,
-    onAlphaChange: (Float) -> Unit
+    blurDp: Float,
+    onBlurChange: (Float) -> Unit
 ) {
     val tokens = LocalTingTokens.current
     Column(
@@ -618,16 +618,32 @@ private fun GlassOpacitySlider(
             .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp)
     ) {
         Text(
-            text = "$title ${(alpha * 100).roundToInt()}%",
+            text = "$title ${blurDp.roundToInt()}dp",
             color = tokens.onSurfaceVariant,
             style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
         )
         Slider(
-            value = alpha,
-            onValueChange = onAlphaChange,
-            valueRange = 0f..1f,
+            value = blurDp,
+            onValueChange = onBlurChange,
+            valueRange = 0f..TingGlassBlur.MAX_DP,
             modifier = Modifier.fillMaxWidth()
         )
+        Text(
+            text = "拖动即时生效：数值越大，卡片背后的模糊越强；" +
+                "初始值 ${TingGlassBlur.DEFAULT_CARD_DP.roundToInt()}dp。",
+            color = tokens.onSurfaceVariant,
+            style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+        )
+        // 「恢复默认」按钮暂不提供，需要时取消下面注释即可
+        // androidx.compose.material3.TextButton(
+        //     onClick = { onBlurChange(TingGlassBlur.DEFAULT_CARD_DP) },
+        //     modifier = Modifier.fillMaxWidth()
+        // ) {
+        //     Text(
+        //         text = "恢复默认（${TingGlassBlur.DEFAULT_CARD_DP.roundToInt()}dp）",
+        //         style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+        //     )
+        // }
     }
 }
 
