@@ -49,7 +49,7 @@ import com.kyant.backdrop.effects.vibrancy
  *
  * 各玻璃表面在哪使用（可单独覆盖本文件默认值）：
  * - 顶栏：TingTopBar.kt
- * - 液态玻璃导航栏（Dock / 选中胶囊 / 长按玻璃板）：LiquidDock.kt
+ * - 液态玻璃导航栏（Dock / 选中拇指）：LiquidDock.kt
  * - 普通 Dock：FloatingDock.kt
  * - 主页悬浮操作容器：HomePage.kt（alignedGlass）
  * - 通知卡片：ComposeNotificationPanel.kt
