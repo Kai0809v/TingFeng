@@ -11,7 +11,11 @@
     python tf-notify.py --burst 4 --count 4 --interval 0   # 一次连发 4 条
 
 依赖：adb（PATH，或 local.properties 中的 sdk.dir）、Python 3。
-注意：每条通知使用唯一 tag，避免系统把后一条当成前一条的更新而不产生新记录。
+注意：tag 从固定小池子里轮换，而不是每条都用唯一 tag。同 tag 的后一条会替换前一条，
+但系统仍会回调监听服务、应用仍会记录（内容带序号，不会命中去重）；而唯一 tag 会让
+通知栏里 com.android.shell 的活跃通知不断累积，达到系统的 50 条上限后，
+后续通知会被系统直接丢弃（日志：Package has already posted or enqueued 50
+notifications. Not showing more. package=com.android.shell），表现为应用突然不再记录。
 """
 import argparse
 import os
@@ -32,6 +36,9 @@ CONTENT_POOL = [
     ("习惯打卡", "今日习惯打卡提醒：阅读 30 分钟，已连续坚持 12 天。"),
     ("系统更新", "新版本系统更新可用，包含安全补丁，建议尽快安装。"),
 ]
+
+# 通知 tag 轮换池大小：远小于系统单包 50 条活跃通知上限
+TAG_POOL_SIZE = 8
 
 
 def find_adb():
@@ -77,8 +84,9 @@ def post_notification(base, seq):
     """发送一条通知；返回 (标题, 内容)，失败返回 None。"""
     title, text = CONTENT_POOL[(seq - 1) % len(CONTENT_POOL)]
     body = f"{text}（#{seq} · {time.strftime('%H:%M:%S')}）"
-    # 唯一 tag：相同 tag 会被系统视为更新，不会产生新的监听回调
-    tag = f"tf-test-{int(time.time() * 1000)}-{seq}"
+    # tag 从固定池轮换：通知栏最多保留 TAG_POOL_SIZE 条，避免触发系统 50 条上限；
+    # 同 tag 替换仍会触发监听回调，内容带序号所以不会被应用去重。
+    tag = f"tf-test-{seq % TAG_POOL_SIZE}"
     command = (
         "cmd notification post "
         f"-t {shlex.quote(title)} {shlex.quote(tag)} {shlex.quote(body)}"
